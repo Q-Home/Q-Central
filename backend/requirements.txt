@@ -12,3 +12,4 @@ psycopg[binary]==3.2.3
 prometheus-client==0.21.1
 Authlib==1.6.11
 itsdangerous==2.2.0
+asyncssh==2.24.0

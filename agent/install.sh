@@ -24,7 +24,7 @@ done
 [[ $EUID -eq 0 ]] || { echo "Run as root" >&2; exit 1; }
 
 apt-get update
-apt-get install -y python3 python3-venv python3-pip curl rsync systemd tar
+apt-get install -y python3 python3-venv python3-pip curl rsync systemd tar openssh-server
 install -d -m 700 /etc/qbox-agent
 install -d -m 755 /opt/qbox-agent
 python3 -m venv /opt/qbox-agent/venv

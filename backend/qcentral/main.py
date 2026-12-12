@@ -18,6 +18,7 @@ from .software import router as software_router, stripped_router as stripped_sof
 from .device_enrollment import router as device_enrollment_router
 from .zerotier import authorize_member
 from .entra import router as entra_router
+from .terminal import router as terminal_router
 
 ALLOWED_JOB_KINDS = {"agent_update", "app_update", "app_restart", "compose_pull"}
 ADMIN_ROLES = {"superadmin", "admin"}
@@ -34,6 +35,7 @@ app.include_router(software_router)
 app.include_router(stripped_software_router)
 app.include_router(device_enrollment_router)
 app.include_router(entra_router)
+app.include_router(terminal_router)
 
 
 @app.exception_handler(RateLimitExceeded)
@@ -377,6 +379,8 @@ def heartbeat(request: Request, body: HeartbeatRequest, session: Session = Depen
     device = session.get(Device, body.serial)
     if not device or not verify_secret(token, device.agent_token_hash):
         raise HTTPException(status_code=401, detail="invalid agent token")
+    if device.status == DeviceStatus.disabled:
+        raise HTTPException(status_code=403, detail="device disabled")
     device.status = DeviceStatus.online
     device.firmware = body.firmware or device.firmware
     device.ip_address = body.ip_address or device.ip_address

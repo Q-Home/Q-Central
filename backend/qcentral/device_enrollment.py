@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from .config import get_settings
 from .db import get_session
-from .models import AuditLog, Device, Job
+from .models import AuditLog, Device, DeviceSSHHost, Job
 from .schemas import RegisterSerialRequest, RegisterSerialResponse
 from .security import hash_secret, new_token, require_admin
 from .software import _agent_releases
@@ -28,6 +28,9 @@ def _delete_device(serial: str, session: Session, actor: str):
         session.delete(job)
     for log in old_logs:
         session.delete(log)
+    ssh_host = session.get(DeviceSSHHost, serial)
+    if ssh_host:
+        session.delete(ssh_host)
     session.delete(device)
     session.commit()
     return {'ok': True, 'serial': serial, 'deleted_jobs': len(jobs), 'deleted_logs': len(old_logs)}
@@ -106,7 +109,7 @@ done
 [ -n "$CENTRAL_URL" ] && [ -n "$SERIAL" ] && [ -n "$CLAIM_TOKEN" ] || {{ echo "Missing central url, serial or claim token" >&2; exit 2; }}
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y python3 python3-venv python3-pip curl tar rsync ca-certificates
+apt-get install -y python3 python3-venv python3-pip curl tar rsync ca-certificates openssh-server
 python3 - <<'QBX_DEVICE_SETUP'
 {setup_script}
 QBX_DEVICE_SETUP

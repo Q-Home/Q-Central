@@ -89,4 +89,4 @@ function addButton(){
   document.body.appendChild(del);
 }
 
-window.addEventListener('load',()=>setTimeout(addButton,800));
+window.addEventListener('load',()=>{if(window.location.pathname!=='/terminal')setTimeout(addButton,800);});
