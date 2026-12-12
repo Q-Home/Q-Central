@@ -72,6 +72,22 @@ curl -H "X-Portal-Token: $QCENTRAL_PORTAL_TOKEN" \
 
 ## First device provisioning
 
+The dashboard's **Add Device** wizard uses `/api/devices/install.sh` to install
+and register a new device. Before the agent registers, this installer sets the
+hostname to `QBX-` plus the permanent physical Ethernet MAC in uppercase without
+colons (for example `QBX-2CCF67123456`). It prefers `eth0` and excludes WiFi and
+virtual interfaces. Missing or invalid hardware MACs stop enrollment instead of
+assigning a shared name. The enrollment serial remains unchanged.
+
+On Raspberry Pi 5 only, enrollment also installs `rpi-eeprom` and stages
+`WAIT_FOR_POWER_BUTTON=0` and `POWER_OFF_ON_HALT=1` in the EEPROM configuration.
+Existing NVMe boot order and other EEPROM settings are preserved. **Reboot after
+provisioning** to apply the EEPROM update; enrollment does not reboot the device.
+After `poweroff`, the Pi stays off until the button is pressed or power is fully
+removed and restored. Restoring power starts the device automatically.
+NanoPi and other hardware skip EEPROM configuration. Existing enrolled devices
+are not changed by updating Q-Central.
+
 On Central, create a serial:
 
 ```bash
@@ -81,7 +97,7 @@ On Central, create a serial:
 On the Q-Box:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Q-Home/Q-Central/main/agent/install.sh | sudo bash -s -- \
+curl -fsSL https://q-central.zt.q-home.local/api/devices/install.sh | sudo bash -s -- \
   --central-url https://q-central.zt.q-home.local \
   --serial QBX-2026-0001 \
   --claim-token <claim-token>
