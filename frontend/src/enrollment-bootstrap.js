@@ -1,3 +1,5 @@
+import { commandFor } from './enrollment-command.mjs';
+
 const API = '/api';
 const ZEROTIER_NETWORK = '9445e68adada0b99';
 
@@ -21,12 +23,6 @@ async function api(path,options={}){
   return r.headers.get('content-type')?.includes('application/json')?r.json():r.text();
 }
 
-function commandFor({central,serial,claim,release}){
-  const url=release.url;
-  const sha=release.sha256;
-  const version=release.version||'unknown';
-  return `sudo bash -c 'set -euo pipefail\nexport DEBIAN_FRONTEND=noninteractive\napt-get update -y\napt-get install -y python3 python3-venv python3-pip curl tar rsync ca-certificates\nif ! command -v zerotier-cli >/dev/null 2>&1; then curl -fsSL https://install.zerotier.com | bash || true; fi\nzerotier-cli join ${ZEROTIER_NETWORK} || true\ninstall -d -m 0755 /etc/qbox-agent /opt/qbox-agent\ncat > /etc/qbox-agent/config.json <<JSON\n{"serial":"${serial}","claim_token":"${claim}","central_url":"${central}","firmware":"${version}"}\nJSON\nchmod 0600 /etc/qbox-agent/config.json\nworkdir=$(mktemp -d /tmp/qbox-agent-install.XXXXXX)\ntrap "rm -rf $workdir" EXIT\ncurl -fsSL "${url}" -o "$workdir/agent.tar.gz"\necho "${sha}  $workdir/agent.tar.gz" | sha256sum -c -\ntar -xzf "$workdir/agent.tar.gz" -C "$workdir"\nif [ -d "$workdir/agent/qbox_agent" ]; then src="$workdir/agent"; else src=$(find "$workdir" -maxdepth 3 -type d -name qbox_agent -print -quit | xargs -r dirname); fi\n[ -n "$src" ] && [ -d "$src/qbox_agent" ]\nrsync -a --delete "$src/" /opt/qbox-agent/\npython3 -m venv /opt/qbox-agent/venv\n/opt/qbox-agent/venv/bin/pip install --upgrade pip\n/opt/qbox-agent/venv/bin/pip install -r /opt/qbox-agent/requirements.txt\nprintf "%s\\n" "${version}" > /etc/qbox-agent/version\ncat > /etc/systemd/system/qbox-agent.service <<UNIT\n[Unit]\nDescription=Q-Box Agent\nAfter=network-online.target\nWants=network-online.target\n\n[Service]\nType=simple\nWorkingDirectory=/opt/qbox-agent\nExecStart=/opt/qbox-agent/venv/bin/python -m qbox_agent\nRestart=always\nRestartSec=10\nUser=root\n\n[Install]\nWantedBy=multi-user.target\nUNIT\nsystemctl daemon-reload\nrm -f /etc/qbox-agent/agent-token\ncd /opt/qbox-agent\n/opt/qbox-agent/venv/bin/python -m qbox_agent --once --provision\nsystemctl enable qbox-agent.service\nsystemctl start qbox-agent.service\nsystemctl restart qbox-agent.service\nif [ "$(systemctl is-enabled qbox-agent.service)" != "enabled" ]; then echo "ERROR: qbox-agent.service is not enabled for boot" >&2; systemctl enable qbox-agent.service; fi\nsystemctl is-enabled qbox-agent.service\nsystemctl is-active qbox-agent.service\nsleep 2\nsystemctl --no-pager --full status qbox-agent.service | head -n 25 || true\necho Q-Box agent installed and provisioned for ${serial}\n'`;
-}
 
 function openWizard(){
   ensureStyles();
@@ -42,11 +38,8 @@ function openWizard(){
     try{
       const body={serial:backdrop.querySelector('#enroll-serial').value.trim(),name:backdrop.querySelector('#enroll-name').value.trim(),customer:backdrop.querySelector('#enroll-customer').value.trim(),site:backdrop.querySelector('#enroll-site').value.trim(),model:backdrop.querySelector('#enroll-model').value.trim()};
       const created=await api('/serials',{method:'POST',body:JSON.stringify(body)});
-      const releases=await api('/software/agent/releases');
-      const release=releases.latest;
-      if(!release||!release.ready) throw new Error('Geen geldige agent release gevonden');
-      const cmd=commandFor({central:backdrop.querySelector('#enroll-central').value.replace(/\/$/,''),serial:created.serial,claim:created.claim_token,release});
-      out.innerHTML='<div class="enroll-command"></div><div class="enroll-note">Kopieer dit commando naar een root shell op de Q-Box. Root wachtwoord wordt niet opgeslagen in Q-Central.</div>';
+      const cmd=commandFor({central:backdrop.querySelector('#enroll-central').value.replace(/\/$/,''),serial:created.serial,claim:created.claim_token});
+      out.innerHTML='<div class="enroll-command"></div><div class="enroll-note">Kopieer dit commando naar een root shell op de Q-Box. De hostname wordt QBX- met het ethernet-MAC-adres. Op Pi 5 wordt automatisch starten bij terugkerende voeding ingesteld; herstart na installatie om dit toe te passen. Root wachtwoord wordt niet opgeslagen in Q-Central.</div>';
       out.querySelector('.enroll-command').textContent=cmd;
     }catch(e){out.innerHTML='<div class="enroll-error">'+String(e.message||e)+'</div>';}
   };

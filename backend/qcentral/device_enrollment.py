@@ -1,3 +1,6 @@
+from pathlib import Path
+import shlex
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
 from sqlmodel import Session, select
@@ -70,7 +73,7 @@ def delete_device_post_singular(serial: str, session: Session = Depends(get_sess
 def add_device_command(body: RegisterSerialRequest, session: Session = Depends(get_session), actor: str = Depends(require_admin)):
     result = add_device(body, session, actor)
     central = str(get_settings().external_url).rstrip('/')
-    command = f"curl -fsSL {central}/api/devices/install.sh | sudo bash -s -- --central-url {central} --serial {result.serial} --claim-token {result.claim_token} --zerotier-network {ZEROTIER_NETWORK_ID}"
+    command = f"curl -fsSL {shlex.quote(central + '/api/devices/install.sh')} | sudo bash -s -- --central-url {shlex.quote(central)} --serial {shlex.quote(result.serial)} --claim-token {shlex.quote(result.claim_token)} --zerotier-network {ZEROTIER_NETWORK_ID}"
     return {'ok': True, 'serial': result.serial, 'claim_token': result.claim_token, 'install_command': command}
 
 
@@ -83,6 +86,7 @@ def install_script():
     url = latest['url']
     sha256 = latest['sha256']
     version = latest.get('version') or 'unknown'
+    setup_script = Path(__file__).with_name('device_setup.py').read_text()
     script = f'''#!/usr/bin/env bash
 set -euo pipefail
 CENTRAL_URL=""
@@ -103,6 +107,9 @@ done
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 apt-get install -y python3 python3-venv python3-pip curl tar rsync ca-certificates
+python3 - <<'QBX_DEVICE_SETUP'
+{setup_script}
+QBX_DEVICE_SETUP
 if ! command -v zerotier-cli >/dev/null 2>&1; then
   curl -fsSL https://install.zerotier.com | bash || true
 fi

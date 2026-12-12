@@ -14,6 +14,8 @@ jobs:
           python-version: '3.12'
       - run: pip install -r backend/requirements.txt
       - run: python -m compileall backend/qcentral agent/qbox_agent
+      - run: python -m unittest discover -s backend/tests -p test_device_setup.py
+      - run: PYTHONPATH=backend python -m unittest discover -s backend/tests -p test_device_enrollment.py
       - run: bash -n scripts/*.sh
       - run: bash -n agent/*.sh
       - name: Create CI env for compose validation
@@ -34,3 +36,4 @@ jobs:
         with:
           node-version: '22'
       - run: cd frontend && npm install && npm run build
+      - run: node --test frontend/tests/*.test.mjs
