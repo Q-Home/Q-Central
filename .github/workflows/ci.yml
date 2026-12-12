@@ -16,6 +16,10 @@ jobs:
       - run: python -m compileall backend/qcentral agent/qbox_agent
       - run: python -m unittest discover -s backend/tests -p test_device_setup.py
       - run: PYTHONPATH=backend python -m unittest discover -s backend/tests -p test_device_enrollment.py
+      - run: pip install -r agent/requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y openssh-server && sudo mkdir -p /run/sshd
+      - run: PYTHONPATH=backend:agent python -m unittest discover -s backend/tests
+      - run: PYTHONPATH=agent python -m unittest discover -s agent/tests
       - run: bash -n scripts/*.sh
       - run: bash -n agent/*.sh
       - name: Create CI env for compose validation

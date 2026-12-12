@@ -11,6 +11,8 @@ from pathlib import Path
 import psutil
 import requests
 
+from .ssh_access import sync_access
+
 CONFIG = Path('/etc/qbox-agent/config.json')
 TOKEN = Path('/etc/qbox-agent/agent-token')
 VERSION_FILE = Path('/etc/qbox-agent/version')
@@ -243,6 +245,12 @@ def zerotier_status():
 
 
 def ip_addr():
+    # Prefer the overlay address reachable by Central over a site's private LAN.
+    for interface, addresses in sorted(psutil.net_if_addrs().items()):
+        if interface.startswith('zt'):
+            for address in addresses:
+                if address.family == socket.AF_INET:
+                    return address.address
     return sh("hostname -I | awk '{print $1}'", timeout=5) or None
 
 
@@ -474,6 +482,7 @@ def run_job(cfg, token, job):
 
 def heartbeat(cfg):
     token = TOKEN.read_text().strip()
+    sync_access(cfg, token)
     live_metrics = metrics()
     payload = {'serial': cfg['serial'], 'firmware': cfg.get('firmware', agent_version(cfg)), 'ip_address': ip_addr(), 'apps': installed_apps(), 'metrics': live_metrics}
     r = requests.post(cfg['central_url'].rstrip('/') + '/api/agent/heartbeat', headers={'X-Agent-Token': token}, json=payload, timeout=20)

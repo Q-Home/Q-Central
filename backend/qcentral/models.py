@@ -65,6 +65,13 @@ class AuditLog(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now_utc)
 
 
+class DeviceSSHHost(SQLModel, table=True):
+    serial: str = Field(primary_key=True)
+    public_key: str
+    ready: bool = False
+    updated_at: datetime = Field(default_factory=now_utc)
+
+
 class Job(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     serial: str = Field(index=True)

@@ -95,6 +95,9 @@ fi
 [[ -n "$SRC" && -d "$SRC/qbox_agent" ]] || { echo "Archive does not contain qbox_agent package" >&2; exit 3; }
 
 report_status "installing" "installing" 70 "Installing qbox-agent files"
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y openssh-server
 install -d -m 0755 /opt/qbox-agent
 rsync -a --delete "$SRC/" /opt/qbox-agent/
 if [[ ! -x /opt/qbox-agent/venv/bin/pip ]]; then python3 -m venv /opt/qbox-agent/venv; fi

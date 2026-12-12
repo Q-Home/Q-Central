@@ -8,7 +8,7 @@ if [ -z "$SERIAL" ] || [ -z "$CENTRAL_URL" ]; then
   exit 1
 fi
 apt-get update
-apt-get install -y python3 python3-venv python3-pip
+apt-get install -y python3 python3-venv python3-pip openssh-server
 mkdir -p /etc/qbox /opt/qbox-agent
 printf '%s\n' "$SERIAL" > /etc/qbox/serial
 printf '%s\n' "$CLAIM_TOKEN" > /etc/qbox/claim_token

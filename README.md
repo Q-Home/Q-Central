@@ -162,6 +162,14 @@ sudo ./scripts/update-central.sh --ref main --yes
 
 See [`docs/UPDATES.md`](docs/UPDATES.md).
 
+## Browser SSH terminal
+
+Device details include **Open SSH** for administrators. It opens a new page with
+an interactive root terminal for that Q-Box. The updated agent sets up per-device
+SSH keys automatically; no root password is entered in the browser. Deploy both
+Central and an agent release containing this feature. Central needs a route to
+the device's ZeroTier IP on TCP 2222. See [Web SSH setup and rollout](docs/WEB-SSH.md).
+
 ## Agent update from web UI
 
 Open Q-Central, select one or more devices in **Device inventory**, fill in the agent release URL and SHA256, then click **Queue agent update**. This creates `agent_update` jobs that are pulled by agents through their normal heartbeat over the ZeroTier overlay.
