@@ -48,7 +48,7 @@ CURRENT_SHA="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
 echo "$CURRENT_SHA" > "$BACKUP_DIR/previous-sha.txt"
 
 echo "[1/6] Backing up data volume"
-"$ROOT_DIR/scripts/backup-central.sh" "$BACKUP_DIR"
+bash "$ROOT_DIR/scripts/backup-central.sh" "$BACKUP_DIR"
 
 echo "[2/6] Fetching source"
 git -C "$ROOT_DIR" fetch --tags "$REMOTE"
@@ -56,7 +56,7 @@ git -C "$ROOT_DIR" checkout "$REF"
 
 NEW_SHA="$(git -C "$ROOT_DIR" rev-parse HEAD)"
 echo "[3/6] Running backend syntax check"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build api frontend
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build
 
 echo "[4/6] Deploying containers"
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --remove-orphans
@@ -72,6 +72,6 @@ done
 
 echo "Health check failed. Rolling back to $CURRENT_SHA" >&2
 git -C "$ROOT_DIR" checkout "$CURRENT_SHA"
-docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build api frontend
+docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" build
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --remove-orphans
 exit 1

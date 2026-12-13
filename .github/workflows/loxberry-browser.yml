@@ -1,0 +1,49 @@
+name: LoxBerry browser
+on:
+  push:
+    tags-ignore:
+      - 'qbox-agent-*'
+  pull_request:
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r browser-service/requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m compileall browser-service
+      - run: cd frontend && npm install && npm run build
+      - name: Start frontend preview
+        run: |
+          cd frontend
+          npm run preview -- --host 127.0.0.1 --port 4179 > /tmp/loxberry-preview.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4179/ >/dev/null; then break; fi
+            sleep 1
+          done
+      - run: PYTHONPATH=browser-service QCENTRAL_UI_TEST_URL=http://127.0.0.1:4179 python -m unittest discover -s browser-service/tests
+      - name: Validate renderer container
+        run: |
+          docker build -t qcentral-loxberry-browser browser-service
+          docker run -d --name loxberry-ci --read-only --cap-drop ALL --security-opt no-new-privileges:true --init --shm-size=256m --tmpfs /tmp:uid=1000,gid=1000,mode=1777,size=512m qcentral-loxberry-browser
+          for attempt in $(seq 1 45); do
+            if docker exec loxberry-ci python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz',timeout=2).read()"; then exit 0; fi
+            sleep 2
+          done
+          docker logs loxberry-ci
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: loxberry-browser-preview
+          path: artifacts/loxberry-browser.png
+          if-no-files-found: ignore
+      - run: docker rm -f loxberry-ci || true
+        if: always()
