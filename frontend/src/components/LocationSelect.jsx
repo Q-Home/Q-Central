@@ -18,14 +18,14 @@ export default function LocationSelect({value,onChange,disabled=false,allowStagi
   const knownCustomer=registry?.customers.some(row=>row.name===value.customer);
   const knownSite=sites.some(row=>row.name===value.site);
   return <div className="location-select">
-    <label>Klant<select required disabled={disabled||loading||!registry} value={value.customer||''}
+    <label>Klant<select aria-label="Klant" required disabled={disabled||loading||!registry} value={value.customer||''}
       onChange={event=>onChange({...value,customer:event.target.value,site:''})}>
       <option value="">Kies klant</option>
       {value.customer&&!knownCustomer&&<option disabled value={value.customer}>{value.customer} — niet geregistreerd</option>}
       {registry?.customers.filter(row=>allowStaging||!row.staging).map(row=><option key={row.name} value={row.name}>
         {row.name}{row.staging?' — klaar voor deployment':''}</option>)}
     </select></label>
-    <label>Site / fysiek adres<select required={value.customer!=='NEW'}
+    <label>Site / fysiek adres<select aria-label="Site / fysiek adres" required={value.customer!=='NEW'}
       disabled={disabled||loading||!registry||!knownCustomer||value.customer==='NEW'} value={value.customer==='NEW'?'':value.site||''}
       onChange={event=>onChange({...value,site:event.target.value})}>
       <option value="">{value.customer==='NEW'?'Nog geen deploymentlocatie':'Kies site'}</option>
