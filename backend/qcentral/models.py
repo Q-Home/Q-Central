@@ -81,3 +81,12 @@ class Job(SQLModel, table=True):
     result: str | None = None
     created_at: datetime = Field(default_factory=now_utc)
     updated_at: datetime = Field(default_factory=now_utc)
+
+
+class BrowserTicket(SQLModel, table=True):
+    digest: str = Field(primary_key=True)
+    serial: str = Field(index=True)
+    actor: str
+    address: str
+    expires_at: float = Field(index=True)
+    claimed: bool = False

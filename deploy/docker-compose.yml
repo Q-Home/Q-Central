@@ -9,6 +9,14 @@ services:
       - "8080:8080"
     restart: unless-stopped
 
+  loxberry-browser:
+    build: ../browser-service
+    init: true
+    environment:
+      API_INTERNAL_URL: http://api:8080
+    restart: unless-stopped
+    shm_size: 256m
+
   frontend:
     build: ../frontend
     container_name: q-central-web

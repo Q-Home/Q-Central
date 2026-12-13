@@ -22,15 +22,33 @@ services:
     restart: unless-stopped
     env_file: .env
     depends_on:
+      loxberry-browser:
+        condition: service_healthy
       postgres:
         condition: service_healthy
     volumes:
       - qcentral-data:/data
-    networks: [qcentral]
+    networks: [qcentral, browser-private]
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     read_only: true
     tmpfs: ["/tmp"]
+
+  loxberry-browser:
+    build: ../browser-service
+    restart: unless-stopped
+    init: true
+    environment:
+      API_INTERNAL_URL: http://api:8080
+    networks: [browser-private]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    mem_limit: 1g
+    pids_limit: 256
+    shm_size: 256m
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1777,size=512m
 
   frontend:
     build: ../frontend
@@ -62,6 +80,8 @@ services:
 
 networks:
   qcentral:
+    driver: bridge
+  browser-private:
     driver: bridge
 
 volumes:

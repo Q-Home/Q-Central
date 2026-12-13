@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     ota_verify_signatures: bool = True
     ota_public_key_pem: str | None = None
     ssh_key_dir: str = '/data/ssh'
+    browser_worker_url: str = 'ws://loxberry-browser:8090/session'
     geoip_allowed_countries: str = ""
 
     @field_validator("entra_admin_group_ids", "entra_superadmin_group_ids")
