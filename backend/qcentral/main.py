@@ -19,6 +19,7 @@ from .device_enrollment import router as device_enrollment_router
 from .zerotier import authorize_member
 from .entra import router as entra_router
 from .terminal import router as terminal_router
+from .ssh_recordings import router as ssh_recordings_router, recover_recordings
 from .loxberry import router as loxberry_router
 
 ALLOWED_JOB_KINDS = {"agent_update", "app_update", "app_restart", "compose_pull"}
@@ -37,6 +38,7 @@ app.include_router(stripped_software_router)
 app.include_router(device_enrollment_router)
 app.include_router(entra_router)
 app.include_router(terminal_router)
+app.include_router(ssh_recordings_router)
 app.include_router(loxberry_router)
 
 
@@ -49,6 +51,7 @@ async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
 def startup() -> None:
     from .db import init_db
     init_db()
+    recover_recordings()
 
 
 def audit(session: Session, event: str, actor: str, serial: str | None = None, detail: str | None = None) -> None:

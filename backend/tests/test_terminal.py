@@ -28,7 +28,7 @@ class TerminalTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.settings = terminal.get_settings().model_copy(update={
-            'ssh_key_dir': self.tmp.name, 'external_url': 'https://central.example.test'})
+            'ssh_key_dir': self.tmp.name, 'ssh_recording_dir':str(Path(self.tmp.name)/'recordings'), 'external_url': 'https://central.example.test'})
         self.setting_patch = patch.object(terminal, 'get_settings', return_value=self.settings)
         self.setting_patch.start()
         self.addCleanup(self.setting_patch.stop)
@@ -38,6 +38,11 @@ class TerminalTests(unittest.TestCase):
         self.engine_patch = patch.object(terminal, 'engine', self.engine)
         self.engine_patch.start()
         self.addCleanup(self.engine_patch.stop)
+        from qcentral import ssh_recordings
+        for name,value in (('engine',self.engine),('get_settings',lambda:self.settings)):
+            recording_patch=patch.object(ssh_recordings,name,value)
+            recording_patch.start()
+            self.addCleanup(recording_patch.stop)
         app = FastAPI()
         app.include_router(terminal.router)
         def db():
@@ -188,7 +193,10 @@ class TerminalTests(unittest.TestCase):
                  patch.object(self.module,'ACCESS_CHECK_SECONDS',0.05):
                 with self.client.websocket_connect('/api/devices/QBX-one/ssh/ws',
                         headers={'origin':'https://central.example.test'}) as ws:
-                    self.assertEqual(ws.receive_json()['type'],'connected')
+                    connected = ws.receive_json()
+                    self.assertEqual(connected['type'],'connected')
+                    self.assertTrue(connected['recording'])
+                    recording_id = connected['recording_id']
                     self.assertIn(b'root-ready',ws.receive_bytes())
                     ws.send_json({'type':'resize','cols':120,'rows':40})
                     ws.send_json({'type':'input','data':'hello\n'})
@@ -209,6 +217,18 @@ class TerminalTests(unittest.TestCase):
             loop.call_soon_threadsafe(loop.stop)
             thread.join(timeout=5)
             loop.close()
+
+        from qcentral import ssh_recordings
+        from qcentral.models import SSHRecording
+        import base64
+        with Session(self.engine) as session:
+            recording = session.get(SSHRecording,recording_id)
+            self.assertEqual(recording.actor,"admin")
+            self.assertNotEqual(recording.status,"recording")
+            events = list(ssh_recordings.verified_events(recording))
+        self.assertIn(b"hello\n",b"".join(base64.b64decode(event["data"]) for event in events if event["kind"]=="i"))
+        self.assertIn(b"echo:hello",b"".join(base64.b64decode(event["data"]) for event in events if event["kind"]=="o"))
+        self.assertIn({"cols":120,"rows":40},[event["data"] for event in events if event["kind"]=="r"])
 
 
 class SSHTransportTests(unittest.IsolatedAsyncioTestCase):

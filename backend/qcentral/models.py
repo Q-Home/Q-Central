@@ -90,3 +90,19 @@ class BrowserTicket(SQLModel, table=True):
     address: str
     expires_at: float = Field(index=True)
     claimed: bool = False
+
+
+class SSHRecording(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    serial: str = Field(index=True)
+    actor: str = Field(index=True)
+    actor_name: str
+    target: str
+    started_at: datetime = Field(default_factory=now_utc,index=True)
+    ended_at: datetime | None = None
+    status: str = "recording"
+    event_count: int = 0
+    byte_count: int = 0
+    duration: float = 0
+    last_digest: str = "0"*64
+    reason: str | None = None

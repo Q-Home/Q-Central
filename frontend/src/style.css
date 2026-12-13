@@ -6,3 +6,5 @@
 .ssh-actions{display:flex;gap:10px}.ssh-actions button{background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:10px 14px;cursor:pointer}
 .ssh-status{color:#94a3b8;margin:12px 0}.ssh-terminal{flex:1;min-height:0;padding:12px;border:1px solid #334155;border-radius:10px;overflow:hidden}
 .ssh-button:disabled{opacity:.45;cursor:not-allowed}
+
+.ssh-recording-notice{margin:8px 0;color:#fbbf24;font-size:13px}.ssh-recording-notice a{color:#7dd3fc}

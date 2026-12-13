@@ -16,9 +16,9 @@ export default function SSHButton({device}) {
   }, []);
   if (!device || !allowed) return null;
   const ready = device.status === 'online' && Boolean(device.ip_address);
-  return <button className="ghost ssh-button" disabled={!ready}
+  return <div className="actions"><button className="ghost ssh-button" disabled={!ready}
     title={ready ? `Open root SSH naar ${device.ip_address}` : 'Het toestel moet online zijn en een IP-adres hebben'}
     onClick={() => window.open(terminalPage(device.serial), '_blank', 'noopener,noreferrer')}>
     <Terminal size={17}/> Open SSH
-  </button>;
+  </button><button className="ghost" onClick={() => window.open('/ssh-recordings?device='+encodeURIComponent(device.serial),'_blank','noopener,noreferrer')}>SSH-opnames</button></div>;
 }

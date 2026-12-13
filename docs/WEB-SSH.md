@@ -52,7 +52,7 @@ an authenticated agent can register its rotated key, which is audited.
 Authorization is checked every five seconds while connected. Sessions close on
 browser disconnect, SSH exit, revoked device/account access, session expiry,
 five minutes without keyboard input, or thirty minutes total. Session open,
-failure and close are audited. Terminal keystrokes/output are not recorded.
+failure and close are audited. Terminal input/output is recorded centrally with timestamps, operator identity and replay. See [SSH recordings](SSH-RECORDINGS.md).
 
 ## Verify after rollout
 
