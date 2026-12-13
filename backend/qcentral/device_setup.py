@@ -78,10 +78,66 @@ def configure_power():
           'Automatic boot on restored power enabled; no automatic reboot performed.', flush=True)
 
 
+def is_loxberry(home=Path('/opt/loxberry')):
+    # Require independent LoxBerry installation markers, never just a hostname.
+    return ((home / 'config/system/general.json').is_file()
+            and (home / 'libs/perllib/LoxBerry/System.pm').is_file()
+            and (home / 'webfrontend/htmlauth').is_dir())
+
+
+def configure_loxberry_https(home=Path('/opt/loxberry')):
+    if not is_loxberry(home):
+        print('Non-LoxBerry device: HTTPS setup skipped', flush=True)
+        return
+    apache = home / 'system/apache2'
+    available = apache / 'sites-available/001-default-ssl.conf'
+    enabled_dir = apache / 'sites-enabled'
+    if not available.is_file() or not enabled_dir.is_dir():
+        raise RuntimeError('LoxBerry HTTPS configuration missing; Apache unchanged')
+    for relative in ('certs/wwwcert.pem', 'private/wwwkeywp.pem', 'cacert.pem'):
+        cert = home / 'data/system/LoxBerryCA' / relative
+        if not cert.is_file() or not cert.stat().st_size:
+            raise RuntimeError(f'LoxBerry certificate missing or empty: {cert}; Apache unchanged')
+    # Preserve the configured HTTPS port and all existing certificate settings.
+    match = re.search(r'<VirtualHost\s+\*:(\d+)\s*>', available.read_text(), re.IGNORECASE)
+    if not match or not 1 <= int(match[1]) <= 65535:
+        raise RuntimeError('Cannot determine LoxBerry HTTPS port; Apache unchanged')
+    port = match[1]
+    enabled = enabled_dir / available.name
+    already_enabled = any(path.resolve() == available.resolve() for path in enabled_dir.iterdir())
+    if not already_enabled and (enabled.exists() or enabled.is_symlink()):
+        raise RuntimeError(f'Conflicting Apache site: {enabled}; Apache unchanged')
+
+    # Check the current state before changing it.
+    subprocess.run(['apache2ctl', 'configtest'], check=True, timeout=30)
+    created = False
+    try:
+        if not already_enabled:
+            enabled.symlink_to('../sites-available/' + available.name)
+            created = True
+            subprocess.run(['apache2ctl', 'configtest'], check=True, timeout=30)
+            subprocess.run(['systemctl', 'reload', 'apache2'], check=True, timeout=30)
+        # Accept self-signed LoxBerry TLS, but require an HTTP response over TLS.
+        # Authentication responses are valid; no credentials are needed here.
+        subprocess.run(['curl', '--insecure', '--silent', '--show-error',
+                        '--output', '/dev/null', '--connect-timeout', '5',
+                        '--max-time', '10', f'https://127.0.0.1:{port}/'],
+                       check=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        if created:
+            enabled.unlink()
+            subprocess.run(['apache2ctl', 'configtest'], check=True, timeout=30)
+            subprocess.run(['systemctl', 'reload', 'apache2'], check=True, timeout=30)
+            print('LoxBerry HTTPS activation failed; previous Apache sites restored', flush=True)
+        raise
+    print(f'LoxBerry HTTPS verified on port {port}; HTTP configuration preserved', flush=True)
+
+
 def main():
     name = hardware_hostname()
     set_hostname(name)
     configure_power()
+    configure_loxberry_https()
 
 
 if __name__ == '__main__':
