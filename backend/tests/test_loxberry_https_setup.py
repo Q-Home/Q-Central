@@ -59,7 +59,7 @@ class LoxBerryHTTPSTests(unittest.TestCase):
         self.assertFalse(any(c.args[0][:2] == ['systemctl', 'reload'] for c in run.call_args_list))
 
     @patch.object(setup.subprocess, 'run')
-    def test_missing_certificate_does_not_change_apache(self, run):
+    def test_missing_certificate_helpers_do_not_change_apache(self, run):
         (self.home / 'data/system/LoxBerryCA/private/wwwkeywp.pem').unlink()
         with self.assertRaises(RuntimeError):
             setup.configure_loxberry_https(self.home)

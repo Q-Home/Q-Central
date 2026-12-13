@@ -1,4 +1,5 @@
 """Standalone device setup, embedded in the enrollment installer (stdlib only)."""
+import os
 import re
 import subprocess
 import tempfile
@@ -85,6 +86,95 @@ def is_loxberry(home=Path('/opt/loxberry')):
             and (home / 'webfrontend/htmlauth').is_dir())
 
 
+def nonempty_file(path):
+    return path.is_file() and path.stat().st_size > 0
+
+
+def _create_loxberry_certificates(home):
+    ca = home / 'data/system/LoxBerryCA'
+    public = ca / 'certs/wwwcert.pem'
+    key = ca / 'private/wwwkeywp.pem'
+    authority = ca / 'cacert.pem'
+    if all(nonempty_file(path) for path in (public, key, authority)):
+        return
+    if ca.is_symlink() or (ca.exists() and not ca.is_dir()):
+        raise RuntimeError('LoxBerry CA path is not a regular directory; existing state preserved')
+    if ca.resolve().parent != (home / 'data/system').resolve():
+        raise RuntimeError('Unexpected LoxBerry CA location; existing state preserved')
+    for path in (home / 'sbin/CA.pl', home / 'sbin/makewwwcert.sh', home / 'config/system/ca.cnf'):
+        if not nonempty_file(path):
+            raise RuntimeError(f'LoxBerry certificate helper/configuration missing: {path}')
+    environment = dict(os.environ)
+    environment['LBHOMEDIR'] = str(home)
+    libraries = str(home / 'libs/perllib')
+    environment['PERL5LIB'] = libraries + (os.pathsep + environment['PERL5LIB'] if environment.get('PERL5LIB') else '')
+    fresh = not any(nonempty_file(path) for path in
+                    (authority, ca / 'private/cakey.pem', ca / 'randb64'))
+    if fresh:
+        # CA.pl -newca recreates its directory. Invoke it only when no files or
+        # symlinks exist there; never rotate or erase an existing/partial CA.
+        if ca.exists() and any(path.is_file() or path.is_symlink() for path in ca.rglob('*')):
+            raise RuntimeError('Incomplete LoxBerry CA contains existing files; preserved for operator recovery')
+        ca.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.run(['perl', str(home / 'sbin/CA.pl'), '-newca'], check=True, timeout=180,
+                           env=environment, stdin=subprocess.DEVNULL, capture_output=True, umask=0o077)
+        except subprocess.CalledProcessError as exc:
+            raise RuntimeError(f'LoxBerry CA initialization failed (exit {exc.returncode}); inspect CA.pl') from None
+        print('LoxBerry CA initialized', flush=True)
+    for path in (authority, ca / 'private/cakey.pem', ca / 'randb64',
+                 ca / 'index.txt', ca / 'serial'):
+        if not path.is_file() or (path.name != 'index.txt' and not path.stat().st_size):
+            raise RuntimeError(f'LoxBerry CA incomplete: {path}; existing CA preserved')
+    # The vendor helper creates/signs a web certificate using the existing CA.
+    # It may restart Apache itself; do not call checkcerts.sh, which can delete
+    # and replace the entire CA automatically.
+    try:
+        subprocess.run(['bash', str(home / 'sbin/makewwwcert.sh')], check=True, timeout=240,
+                       env=environment, stdin=subprocess.DEVNULL, capture_output=True, umask=0o077)
+    except subprocess.CalledProcessError as exc:
+        raise RuntimeError(f'LoxBerry web certificate creation failed (exit {exc.returncode}); inspect makewwwcert.sh') from None
+    if not all(nonempty_file(path) for path in (public, key, authority)):
+        raise RuntimeError('LoxBerry helper did not produce the required HTTPS certificate/key')
+    subprocess.run(['openssl', 'verify', '-CAfile', str(authority), str(public)],
+                   check=True, timeout=20, capture_output=True)
+    certificate_key = subprocess.run(['openssl', 'x509', '-in', str(public), '-pubkey', '-noout'],
+                                    check=True, timeout=20, capture_output=True).stdout
+    private_key = subprocess.run(['openssl', 'pkey', '-in', str(key), '-pubout'],
+                                check=True, timeout=20, capture_output=True, stdin=subprocess.DEVNULL).stdout
+    if not certificate_key or certificate_key != private_key:
+        raise RuntimeError('LoxBerry HTTPS certificate does not match its private key')
+    key.chmod(0o600)
+    if fresh:
+        ca.chmod(0o755)
+        (ca / 'certs').chmod(0o755)
+        (ca / 'private').chmod(0o700)
+        (ca / 'randb64').chmod(0o600)
+        (ca / 'private/cakey.pem').chmod(0o600)
+    public.chmod(0o644)
+    if fresh:
+        authority.chmod(0o644)
+    print('LoxBerry HTTPS certificate created and verified', flush=True)
+
+
+def ensure_loxberry_certificates(home):
+    ca = home / 'data/system/LoxBerryCA'
+    if all(nonempty_file(ca / relative) for relative in
+           ('certs/wwwcert.pem', 'private/wwwkeywp.pem', 'cacert.pem')):
+        return
+    # Serialize inspection and the native CA initializer, which recreates its
+    # directory. The lock is outside that directory and contains no secrets.
+    if os.name != 'posix':
+        raise RuntimeError('LoxBerry certificate initialization requires Linux')
+    import fcntl
+    ca.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(ca.parent / '.qcentral-https.lock',
+                 os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        _create_loxberry_certificates(home)
+
+
 def configure_loxberry_https(home=Path('/opt/loxberry')):
     if not is_loxberry(home):
         print('Non-LoxBerry device: HTTPS setup skipped', flush=True)
@@ -94,10 +184,6 @@ def configure_loxberry_https(home=Path('/opt/loxberry')):
     enabled_dir = apache / 'sites-enabled'
     if not available.is_file() or not enabled_dir.is_dir():
         raise RuntimeError('LoxBerry HTTPS configuration missing; Apache unchanged')
-    for relative in ('certs/wwwcert.pem', 'private/wwwkeywp.pem', 'cacert.pem'):
-        cert = home / 'data/system/LoxBerryCA' / relative
-        if not cert.is_file() or not cert.stat().st_size:
-            raise RuntimeError(f'LoxBerry certificate missing or empty: {cert}; Apache unchanged')
     # Preserve the configured HTTPS port and all existing certificate settings.
     match = re.search(r'<VirtualHost\s+\*:(\d+)\s*>', available.read_text(), re.IGNORECASE)
     if not match or not 1 <= int(match[1]) <= 65535:
@@ -107,6 +193,8 @@ def configure_loxberry_https(home=Path('/opt/loxberry')):
     already_enabled = any(path.resolve() == available.resolve() for path in enabled_dir.iterdir())
     if not already_enabled and (enabled.exists() or enabled.is_symlink()):
         raise RuntimeError(f'Conflicting Apache site: {enabled}; Apache unchanged')
+
+    ensure_loxberry_certificates(home)
 
     # Check the current state before changing it.
     subprocess.run(['apache2ctl', 'configtest'], check=True, timeout=30)
