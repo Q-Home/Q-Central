@@ -8,3 +8,14 @@
 .ssh-button:disabled{opacity:.45;cursor:not-allowed}
 
 .ssh-recording-notice{margin:8px 0;color:#fbbf24;font-size:13px}.ssh-recording-notice a{color:#7dd3fc}
+
+/* User-maintained inventory labels and inline editor. */
+.device-metadata{margin:0 0 20px;padding:16px;border:1px solid var(--line);border-radius:12px}
+.device-metadata-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.device-metadata-head dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}
+.device-metadata-head dt{color:var(--muted)}.device-metadata-head dd{margin:0;overflow-wrap:anywhere}
+.device-edit-form{margin-top:16px}.device-edit-form fieldset{border:0;margin:0;padding:0;min-width:0}
+.device-edit-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.device-edit-fields label{display:flex;flex-direction:column;gap:6px}
+.device-edit-fields input{width:100%;box-sizing:border-box}
+@media(max-width:820px){.device-edit-fields{grid-template-columns:1fr}}

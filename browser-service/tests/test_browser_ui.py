@@ -16,15 +16,26 @@ class BrowserUITests(unittest.TestCase):
         self.role, self.messages, self.errors = "admin", [], []
         self.websockets=[]
         self.secret_writes=[]
+        self.device_patches=[]
+        self.edit_error=False
         self.device = {"serial":"QBX-fixture","name":"LoxBerry fixture","status":"online","authorized":True,
             "ip_address":"10.147.17.44","last_seen":"2026-12-13T08:00:00Z","model":"NanoPi R5C",
-            "apps":[],"metrics":{}}
+            "apps":[],"metrics":{},"customer":"Customer A","site":"Old site"}
         def api(route):
             path = urlsplit(route.request.url).path
             if path == "/api/auth/me":
                 data = {"username":"admin","role":self.role,"auth_provider":"entra"}
             elif path == "/api/auth/config":
                 data = {"provider":"entra","configured":True}
+            elif path == "/api/devices/QBX-fixture" and route.request.method=="PATCH":
+                changes=route.request.post_data_json
+                self.device_patches.append(changes)
+                if self.edit_error:
+                    route.fulfill(status=403,json={"detail":"Geen toegang."})
+                    return
+                self.device.update(changes)
+                data={key:self.device.get(key) for key in ("serial","name","customer","site")}
+                data["updated_at"]="2026-12-13T11:00:00+00:00"
             elif path == "/api/devices":
                 data = [self.device]
             elif path == "/api/monitoring/overview":
@@ -149,4 +160,57 @@ class BrowserUITests(unittest.TestCase):
         self.page.get_by_role("status").filter(has_text="Verbonden").wait_for()
         self.assertIn("loxberry / loxberry",self.page.locator(".lox-login-mode").inner_text())
         self.assertEqual(self.secret_writes,[])
+        self.assertEqual(self.errors,[])
+
+    def test_device_labels_save_immediately_refresh_and_filter_by_new_site(self):
+        self.details()
+        self.page.get_by_role("button",name="Toestel bewerken",exact=True).click()
+        form=self.page.get_by_role("form",name="Toestel bewerken")
+        form.get_by_label("Naam",exact=True).fill("Magazijn Gent")
+        form.get_by_label("Klant",exact=True).fill("Q-Home")
+        form.get_by_label("Site",exact=True).fill(" Gent ")
+        # A live refresh replaces device props without erasing the current draft.
+        with self.page.expect_response("**/api/monitoring/overview"):
+            self.page.get_by_role("button",name="Auto refresh:",exact=False).click()
+        self.assertEqual(form.get_by_label("Naam",exact=True).input_value(),"Magazijn Gent")
+        form.get_by_role("button",name="Opslaan",exact=True).click()
+        self.page.get_by_text("Toestelgegevens opgeslagen.",exact=True).wait_for()
+        self.assertEqual(self.device_patches,[{"name":"Magazijn Gent","customer":"Q-Home","site":"Gent"}])
+        self.assertIn("Magazijn Gent",self.page.locator(".device-inventory-table").inner_text())
+        self.assertIn("Gent",self.page.locator(".device-metadata").inner_text())
+        search=self.page.get_by_placeholder("Zoek device, platform, klant, site...")
+        search.fill("Gent")
+        self.assertEqual(self.page.locator(".device-inventory-table tbody tr").count(),1)
+        search.fill("Old site")
+        self.assertEqual(self.page.locator(".device-inventory-table tbody tr").count(),0)
+        self.details()
+        self.assertIn("Magazijn Gent",self.page.locator(".device-detail-drawer h2").first.inner_text())
+        self.assertEqual(self.errors,[])
+
+    def test_device_editor_cancel_and_denied_save_keep_current_values(self):
+        self.details()
+        self.page.get_by_role("button",name="Toestel bewerken",exact=True).click()
+        form=self.page.get_by_role("form",name="Toestel bewerken")
+        form.get_by_label("Naam",exact=True).fill("Discarded")
+        form.get_by_role("button",name="Annuleren",exact=True).click()
+        self.assertEqual(self.device_patches,[])
+        self.assertIn("LoxBerry fixture",self.page.locator(".device-detail-drawer h2").first.inner_text())
+        self.page.get_by_role("button",name="Toestel bewerken",exact=True).click()
+        form.get_by_label("Naam",exact=True).fill("Retry name")
+        self.edit_error=True
+        form.get_by_role("button",name="Opslaan",exact=True).click()
+        form.get_by_role("alert").wait_for()
+        self.assertEqual(form.get_by_label("Naam",exact=True).input_value(),"Retry name")
+        self.assertEqual(self.device["name"],"LoxBerry fixture")
+        self.edit_error=False
+        form.get_by_role("button",name="Opslaan",exact=True).click()
+        self.page.get_by_text("Toestelgegevens opgeslagen.",exact=True).wait_for()
+        self.assertEqual(self.device["name"],"Retry name")
+        self.assertEqual(self.errors,[])
+
+    def test_readonly_device_details_show_labels_without_edit_button(self):
+        self.role="readonly"
+        self.details()
+        self.assertIn("Old site",self.page.locator(".device-metadata").inner_text())
+        self.assertEqual(self.page.get_by_role("button",name="Toestel bewerken",exact=True).count(),0)
         self.assertEqual(self.errors,[])

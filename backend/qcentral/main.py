@@ -16,6 +16,7 @@ from .schemas import HeartbeatRequest, JobCreateRequest, LoginRequest, ProfileUp
 from .security import SESSION_COOKIE_NAME, authenticate_admin, create_admin_session, hash_secret, new_token, require_admin, require_agent_token, require_portal_token, verify_secret, verify_admin_session
 from .software import router as software_router, stripped_router as stripped_software_router, software_jobs_snapshot
 from .device_enrollment import router as device_enrollment_router
+from .device_metadata import router as device_metadata_router
 from .zerotier import authorize_member
 from .entra import router as entra_router
 from .terminal import router as terminal_router
@@ -37,6 +38,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_crede
 app.include_router(software_router)
 app.include_router(stripped_software_router)
 app.include_router(device_enrollment_router)
+app.include_router(device_metadata_router)
 app.include_router(entra_router)
 app.include_router(terminal_router)
 app.include_router(ssh_recordings_router)
