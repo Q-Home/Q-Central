@@ -81,3 +81,22 @@ test('installer can assign from the QR page using only existing locations',async
   expect(box.customer).toBe('Q-Home');
   expect(errors).toEqual([]);
 });
+
+
+test('map tiles send only the site origin under the production no-referrer header',async({page})=>{
+  await setup(page);
+  await page.route(url=>url.pathname==='/'&&url.searchParams.get('tab')==='tenants',async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,headers:{...response.headers(),'referrer-policy':'no-referrer'}});
+  });
+  const tileHeaders=[];
+  await page.route('https://tile.openstreetmap.org/**',async route=>{
+    tileHeaders.push(await route.request().allHeaders());
+    await route.fulfill({contentType:'image/png',
+      body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64')});
+  });
+  await page.goto('/?tab=tenants&device=private-site&token=must-not-leak');
+  await expect(page.locator('.leaflet-tile').first()).toHaveAttribute('referrerpolicy','strict-origin-when-cross-origin');
+  await expect.poll(()=>tileHeaders.length).toBeGreaterThan(0);
+  for(const headers of tileHeaders)expect(headers.referer).toBe(new URL(page.url()).origin+'/');
+});
