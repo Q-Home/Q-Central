@@ -133,4 +133,5 @@ class ProductionRun(SQLModel, table=True):
     serial: str | None = Field(default=None,index=True)
     claim_ciphertext: str | None = None
     status: str = "waiting"
+    agent_seen: bool = False
     finished_at: datetime | None = None

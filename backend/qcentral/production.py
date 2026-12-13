@@ -67,17 +67,26 @@ def link(serial):
 def run_payload(session,row):
     status=row.status
     device=session.get(Device,row.serial) if row.serial else None
-    if row.status!="installed" and row.expires_at<time.time():
+    if row.status!="installed" and not row.agent_seen and row.expires_at<time.time():
         status="expired"
     if device and row.status!="waiting" and status!="expired":
         plan=session.get(DeviceLoxBerryProvisioning,row.serial)
-        if row.status=="installed":
+        if row.status=="installed" or row.agent_seen:
             status="password_pending" if plan and plan.status=="pending" else "ready"
         elif device.agent_token_hash:
             status="installing"
     return {"id":row.id,"serial":row.serial,"status":status,"created_at":row.created_at,
         "assignment_url":link(row.serial) if device else None,
         "label_url":"/labels?device="+quote(row.serial,safe="") if device else None}
+
+
+def observe_heartbeat(session,serial):
+    # Called only by the authenticated heartbeat handler, in its transaction.
+    rows=session.exec(select(ProductionRun).where(ProductionRun.serial==serial,
+        ProductionRun.status=="enrolled",ProductionRun.agent_seen==False)).all()
+    for row in rows:
+        row.agent_seen=True
+        session.add(row)
 
 
 @router.post("/api/production/runs")

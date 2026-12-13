@@ -18,6 +18,9 @@ no serial, name, customer, site or model inputs during production.
    provisioning. No new agent release or OTA is needed.
 5. The production page shows progress and the serial, with a printable sticker.
    A pending LoxBerry password keeps the production status pending until applied.
+   Authenticated heartbeats recover readiness after a reboot even if the wrapper
+   could not send its final receipt; an expired install ticket does not hide a
+   completed device.
 6. Scan the sticker later, sign in, verify the displayed serial and assign a
    customer and site. NEW and blank values cannot complete assignment.
 

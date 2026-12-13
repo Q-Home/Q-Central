@@ -137,3 +137,21 @@ class ProductionTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/production/runs").status_code,403)
         self.assertEqual(self.client.get("/api/production/runs").status_code,403)
         self.assertEqual(self.client.get("/api/production/devices/"+self.serial+"/label").status_code,403)
+
+    def test_heartbeat_recovers_completion_after_wrapper_reboot_without_last_ack(self):
+        from qcentral.models import DeviceLoxBerryProvisioning
+        run,ticket=self.start();self.register(ticket)
+        with Session(self.engine) as session:
+            device=session.get(self.Device,self.serial);device.agent_token_hash="agent-hash"
+            session.add(device)
+            session.add(DeviceLoxBerryProvisioning(serial=self.serial,revision="revision",ciphertext="encrypted",status="pending"))
+            session.commit()
+            self.api.observe_heartbeat(session,self.serial)
+            session.commit()
+        self.assertEqual(self.client.get("/api/production/runs/"+run["id"]).json()["status"],"password_pending")
+        with Session(self.engine) as session:
+            plan=session.get(DeviceLoxBerryProvisioning,self.serial);plan.status="applied"
+            session.add(plan)
+            row=session.get(self.Run,run["id"]);row.expires_at=time.time()-1
+            session.add(row);session.commit()
+        self.assertEqual(self.client.get("/api/production/runs/"+run["id"]).json()["status"],"ready")
