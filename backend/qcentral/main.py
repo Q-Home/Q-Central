@@ -17,6 +17,7 @@ from .security import SESSION_COOKIE_NAME, authenticate_admin, create_admin_sess
 from .software import router as software_router, stripped_router as stripped_software_router, software_jobs_snapshot
 from .device_enrollment import router as device_enrollment_router
 from .device_metadata import router as device_metadata_router
+from .production import router as production_router, observe_heartbeat
 from .zerotier import authorize_member
 from .entra import router as entra_router
 from .terminal import router as terminal_router
@@ -39,6 +40,7 @@ app.include_router(software_router)
 app.include_router(stripped_software_router)
 app.include_router(device_enrollment_router)
 app.include_router(device_metadata_router)
+app.include_router(production_router)
 app.include_router(entra_router)
 app.include_router(terminal_router)
 app.include_router(ssh_recordings_router)
@@ -397,6 +399,7 @@ def heartbeat(request: Request, body: HeartbeatRequest, session: Session = Depen
     device.updated_at = datetime.now(timezone.utc)
     session.add(device)
     audit(session, "heartbeat", "agent", body.serial, json.dumps({"apps": body.apps, "metrics": body.metrics}))
+    observe_heartbeat(session,body.serial)
     session.commit()
     jobs = session.exec(select(Job).where(Job.serial == body.serial, Job.status == "queued").order_by(Job.created_at)).all()
     return {"ok": True, "jobs": jobs}

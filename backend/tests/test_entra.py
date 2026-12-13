@@ -59,8 +59,8 @@ class EntraTests(unittest.TestCase):
         self.client.close()
         self.engine.dispose()
 
-    def start_flow(self):
-        response = self.client.get("/api/auth/entra/login")
+    def start_flow(self,return_to=None):
+        response = self.client.get("/api/auth/entra/login",params={"return_to":return_to} if return_to else {})
         self.assertEqual(response.status_code, 302)
         params = parse_qs(urlsplit(response.headers["location"]).query)
         self.assertEqual(params["code_challenge_method"], ["S256"])
@@ -69,8 +69,8 @@ class EntraTests(unittest.TestCase):
         self.assertIn("secure", response.headers["set-cookie"].lower())
         return params
 
-    def callback(self, changes=None, *, signing_key=None, state=None):
-        flow = self.start_flow()
+    def callback(self, changes=None, *, signing_key=None, state=None, return_to=None):
+        flow = self.start_flow(return_to)
         now = int(time.time())
         claims = {"iss": issuer, "aud": str(settings.entra_client_id), "sub": "subject",
                   "tid": str(settings.entra_tenant_id), "oid": "33333333-3333-3333-3333-333333333333",
@@ -85,6 +85,22 @@ class EntraTests(unittest.TestCase):
         with patch.object(self.remote, "fetch_access_token", fetch):
             response = self.client.get("/api/auth/entra/callback", params={"code": "test-code", "state": state or flow["state"][0]})
         return response, fetch, flow
+
+    def test_qr_assignment_return_path_survives_login(self):
+        target="/assign?device=QBX-001122334455"
+        response,_,_=self.callback(return_to=target)
+        self.assertEqual(response.headers["location"],str(settings.external_url).rstrip("/")+target)
+
+    def test_return_path_is_allowlisted_and_failed_login_keeps_device(self):
+        from qcentral.entra import safe_return_path
+        for target in ("https://evil.test/","//evil.test/assign","//[bad","/admin","/assign#fragment","/assign\r\nX: value"):
+            self.assertEqual(safe_return_path(target),"/")
+        target="/assign?device=QBX-001122334455"
+        response,_,_=self.callback({"roles":[]},return_to=target)
+        parsed=urlsplit(response.headers["location"])
+        self.assertEqual(parsed.path,"/assign")
+        self.assertEqual(parse_qs(parsed.query)["device"],["QBX-001122334455"])
+        self.assertEqual(parse_qs(parsed.query)["auth_error"],["entra"])
 
     def test_login_session_and_pkce(self):
         response, fetch, flow = self.callback()

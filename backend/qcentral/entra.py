@@ -3,6 +3,7 @@ import logging
 import time
 from datetime import datetime, timezone
 from uuid import UUID
+from urllib.parse import urlsplit,parse_qsl,urlencode
 
 import httpx
 from authlib.integrations.base_client.errors import OAuthError
@@ -99,12 +100,25 @@ def auth_config():
     return {"provider": settings.auth_mode, "configured": settings.auth_mode == "local" or settings.entra_configured}
 
 
+def safe_return_path(value):
+    if not isinstance(value,str) or len(value)>1024 or any(ord(char)<32 for char in value):
+        return "/"
+    try:
+        parsed=urlsplit(value)
+    except ValueError:
+        return "/"
+    if parsed.scheme or parsed.netloc or parsed.path not in ("/assign","/labels","/production") or parsed.fragment:
+        return "/"
+    return value
+
+
 @router.get("/api/auth/entra/login")
 @router.get("/auth/entra/login")
 async def entra_login(request: Request):
     if settings.auth_mode != "entra" or not settings.entra_configured:
         raise HTTPException(status_code=503, detail="Entra authentication is not configured")
     request.session.clear()
+    request.session["return_to"]=safe_return_path(request.query_params.get("return_to"))
     try:
         response = await oauth.entra.authorize_redirect(request, settings.entra_redirect_uri)
     except (OAuthError, httpx.HTTPError, ValueError):
@@ -116,6 +130,7 @@ async def entra_login(request: Request):
 @router.get("/api/auth/entra/callback")
 @router.get("/auth/entra/callback")
 async def entra_callback(request: Request, session: Session = Depends(get_session)):
+    return_to=safe_return_path(request.session.get("return_to"))
     if settings.auth_mode != "entra" or not settings.entra_configured:
         raise HTTPException(status_code=503, detail="Entra authentication is not configured")
     try:
@@ -137,7 +152,9 @@ async def entra_callback(request: Request, session: Session = Depends(get_sessio
         request.session.clear()
         session.add(AuditLog(event="entra_login_failed", actor="anonymous", detail=reason))
         session.commit()
-        response = RedirectResponse(str(settings.external_url).rstrip("/") + "/?auth_error=entra", status_code=303)
+        target=urlsplit(return_to)
+        query=dict(parse_qsl(target.query));query["auth_error"]="entra"
+        response = RedirectResponse(str(settings.external_url).rstrip("/") + target.path + "?"+urlencode(query), status_code=303)
         response.delete_cookie(SESSION_COOKIE_NAME, path="/")
         response.headers["Cache-Control"] = "no-store"
         return response
@@ -155,7 +172,7 @@ async def entra_callback(request: Request, session: Session = Depends(get_sessio
     session.add(user)
     session.add(AuditLog(event="entra_login_success", actor=username))
     session.commit()
-    response = RedirectResponse(str(settings.external_url), status_code=303)
+    response = RedirectResponse(str(settings.external_url).rstrip("/") + return_to, status_code=303)
     response.set_cookie(SESSION_COOKIE_NAME, create_admin_session(username, provider="entra", expires_at=expires_at),
                         httponly=True, secure=True, samesite="strict", max_age=max(1, expires_at - int(time.time())), path="/")
     response.headers["Cache-Control"] = "no-store"

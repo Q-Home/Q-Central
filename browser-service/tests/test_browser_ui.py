@@ -14,6 +14,11 @@ class BrowserUITests(unittest.TestCase):
         self.browser = self.playwright.chromium.launch(headless=True)
         self.context = self.browser.new_context(viewport={"width":1440,"height":1000})
         self.role, self.messages, self.errors = "admin", [], []
+        self.authenticated=True
+        self.auth_provider="entra"
+        self.production_run=None
+        self.factory_metadata={"serial":"QBX-001122334455","name":None,"customer":"NEW","site":"NEW","updated_at":"2026-12-13T11:00:00+00:00"}
+        self.assignments=[]
         self.websockets=[]
         self.secret_writes=[]
         self.device_patches=[]
@@ -24,9 +29,15 @@ class BrowserUITests(unittest.TestCase):
         def api(route):
             path = urlsplit(route.request.url).path
             if path == "/api/auth/me":
-                data = {"username":"admin","role":self.role,"auth_provider":"entra"}
+                if not self.authenticated:
+                    route.fulfill(status=401,json={"detail":"Sign in"})
+                    return
+                data = {"username":"admin","role":self.role,"auth_provider":self.auth_provider}
+            elif path=="/api/auth/login":
+                self.authenticated=True
+                data={"username":"admin","role":self.role}
             elif path == "/api/auth/config":
-                data = {"provider":"entra","configured":True}
+                data = {"provider":self.auth_provider,"configured":True}
             elif path == "/api/devices/QBX-fixture" and route.request.method=="PATCH":
                 changes=route.request.post_data_json
                 self.device_patches.append(changes)
@@ -36,6 +47,26 @@ class BrowserUITests(unittest.TestCase):
                 self.device.update(changes)
                 data={key:self.device.get(key) for key in ("serial","name","customer","site")}
                 data["updated_at"]="2026-12-13T11:00:00+00:00"
+            elif path=="/api/production/runs":
+                if route.request.method=="POST":
+                    self.production_run={"id":"r"*32,"serial":None,"status":"waiting","assignment_url":None,"label_url":None}
+                    data={**self.production_run,"command":"curl https://central.test/install | bash --production-token fixture-ticket","expires_in":7200}
+                else:data={"runs":[self.production_run] if self.production_run else []}
+            elif path.startswith("/api/production/runs/"):
+                data=self.production_run
+            elif path.endswith("/metadata"):
+                data=self.factory_metadata
+            elif path.endswith("/assign"):
+                value=route.request.post_data_json
+                self.assignments.append(value)
+                self.factory_metadata.update({"customer":value["customer"],"site":value["site"]})
+                data=self.factory_metadata
+            elif path.endswith("/label"):
+                data={"serial":self.factory_metadata["serial"],"assignment_url":self.base+"/assign?device="+self.factory_metadata["serial"],
+                    "qr_url":"/api/production/devices/"+self.factory_metadata["serial"]+"/qr.svg"}
+            elif path.endswith("/qr.svg"):
+                route.fulfill(status=200,content_type="image/svg+xml",body='<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><path d="M0 0h100v100H0z"/></svg>')
+                return
             elif path == "/api/devices":
                 data = [self.device]
             elif path == "/api/monitoring/overview":
@@ -214,3 +245,57 @@ class BrowserUITests(unittest.TestCase):
         self.assertIn("Old site",self.page.locator(".device-metadata").inner_text())
         self.assertEqual(self.page.get_by_role("button",name="Toestel bewerken",exact=True).count(),0)
         self.assertEqual(self.errors,[])
+
+    def test_production_has_no_manual_identity_fields_and_returns_printable_serial(self):
+        self.page.goto(self.base)
+        with self.context.expect_page() as created:
+            self.page.get_by_role("button",name="+ Productie",exact=True).click()
+        production=created.value
+        production.on("pageerror",lambda error:self.errors.append(str(error)))
+        production.get_by_role("heading",name="Q-Box productie",exact=True).wait_for()
+        self.assertEqual(production.locator("input").count(),0)
+        production.get_by_role("button",name="Start productie",exact=True).click()
+        production.get_by_label("Productiecommando").wait_for()
+        self.assertNotIn("--serial",production.get_by_label("Productiecommando").input_value())
+        serial=self.factory_metadata["serial"]
+        self.production_run.update({"serial":serial,"status":"ready",
+            "assignment_url":self.base+"/assign?device="+serial,"label_url":"/labels?device="+serial})
+        production.get_by_role("status").filter(has_text="Productie voltooid").wait_for(timeout=10000)
+        self.assertEqual(production.locator(".production-result .factory-serial").inner_text(),serial)
+        with self.context.expect_page() as printed:
+            production.get_by_role("link",name="Print sticker",exact=True).first.click()
+        label=printed.value
+        label.on("pageerror",lambda error:self.errors.append(str(error)))
+        label.get_by_role("button",name="Sticker afdrukken").wait_for()
+        label.wait_for_function("document.querySelector('.label-body img')?.naturalWidth > 0")
+        self.assertEqual(label.locator(".label-serial").inner_text(),serial)
+        self.assertNotIn("fixture-ticket",label.locator(".box-label").inner_text())
+        label.emulate_media(media="print")
+        self.assertTrue(label.locator(".box-label").is_visible())
+        self.assertFalse(label.get_by_role("heading",name="Printsticker").is_visible())
+        self.assertEqual(label.locator(".enroll-fab,.device-tools-fab").count(),0)
+        self.assertEqual(self.errors,[])
+
+    def test_qr_page_requires_login_then_keeps_device_and_assigns_new_customer_site(self):
+        self.authenticated=False;self.auth_provider="local"
+        serial=self.factory_metadata["serial"]
+        self.page.goto(self.base+"/assign?device="+serial)
+        self.page.get_by_role("heading",name="Aanmelden bij Q-Central").wait_for()
+        self.assertEqual(self.assignments,[])
+        self.page.get_by_label("Gebruikersnaam",exact=True).fill("admin")
+        self.page.get_by_label("Wachtwoord",exact=True).fill("fixture-password")
+        self.page.get_by_role("button",name="Aanmelden",exact=True).click()
+        self.page.get_by_role("heading",name="Q-Box toewijzen",exact=True).wait_for()
+        self.assertIn("device="+serial,self.page.url)
+        self.page.get_by_label("Klant",exact=True).fill("Customer B")
+        self.page.get_by_label("Site",exact=True).fill("Gent")
+        self.page.get_by_role("button",name="Toewijzen",exact=True).click()
+        self.page.get_by_role("status").filter(has_text="Q-Box toegewezen").wait_for()
+        self.assertEqual(self.assignments,[{"customer":"Customer B","site":"Gent","expected_customer":"NEW","expected_site":"NEW"}])
+        self.assertEqual(self.errors,[])
+
+    def test_readonly_account_cannot_open_factory_workflows(self):
+        self.role="readonly"
+        self.page.goto(self.base+"/production")
+        self.page.get_by_role("heading",name="Geen toegang",exact=True).wait_for()
+        self.assertEqual(self.page.get_by_role("button",name="Start productie",exact=True).count(),0)
