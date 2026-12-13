@@ -5,6 +5,9 @@ It opens a new q-central page with the selected device's HTTPS interface embedde
 interactive browser. The URL is fixed to https://<registered-device-IP>/ on port 443.
 The computer running q-central does not need a direct route to the Q-Box.
 
+New installations can [provision a unique LoxBerry password automatically](LOXBERRY-PROVISIONING.md).
+Its verified password is saved as the device secret, so no initial manual login is needed.
+
 ## Architecture and access
 
 A dedicated, non-root browser-service container renders LoxBerry. q-central forwards

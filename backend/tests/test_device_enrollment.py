@@ -37,6 +37,15 @@ class EnrollmentInstallerTests(unittest.TestCase):
         self.assertLess(script.index('QBX_DEVICE_SETUP'), script.index('zerotier-cli join'))
         self.assertLess(script.index('QBX_DEVICE_SETUP'), script.index('--once --provision'))
 
+    def test_password_helper_and_retry_unit_are_installed_before_agent_enrollment(self):
+        script=self.client.get('/api/devices/install.sh').text
+        embedded=script.split("<<'QBX_LOXBERRY_PASSWORD_SETUP'\n",1)[1].split('\nQBX_LOXBERRY_PASSWORD_SETUP\n',1)[0]
+        compile(embedded,'<loxberry-password-setup>','exec')
+        self.assertIn('Restart=on-failure',script)
+        self.assertIn('RestartSec=60',script)
+        self.assertLess(script.index('loxberry.py --prepare'),script.index('--once --provision'))
+        self.assertGreater(script.index('systemctl restart qbox-loxberry-provision.service'),script.index('--once --provision'))
+
     def test_installer_has_valid_bash_syntax(self):
         bash = shutil.which('bash')
         if not bash and Path('C:/Program Files/Git/bin/bash.exe').exists():

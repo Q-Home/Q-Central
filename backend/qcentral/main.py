@@ -21,6 +21,7 @@ from .entra import router as entra_router
 from .terminal import router as terminal_router
 from .ssh_recordings import router as ssh_recordings_router, recover_recordings
 from .loxberry import router as loxberry_router
+from .loxberry_provisioning import router as loxberry_provisioning_router
 
 ALLOWED_JOB_KINDS = {"agent_update", "app_update", "app_restart", "compose_pull"}
 ADMIN_ROLES = {"superadmin", "admin"}
@@ -40,6 +41,7 @@ app.include_router(entra_router)
 app.include_router(terminal_router)
 app.include_router(ssh_recordings_router)
 app.include_router(loxberry_router)
+app.include_router(loxberry_provisioning_router)
 
 
 @app.exception_handler(RateLimitExceeded)
