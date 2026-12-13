@@ -9,7 +9,8 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 from .config import get_settings
-from .models import AuditLog, Device, DeviceBrowserSecret, User, UserRole
+from .models import AuditLog, Device, DeviceBrowserSecret, DeviceLoxBerryProvisioning, User, UserRole
+from sqlmodel import select
 
 
 class BrowserCredentials(BaseModel):
@@ -26,9 +27,12 @@ def manage_device(session, serial, actor):
     user = session.get(User,actor)
     if not user or not user.is_active or user.role not in (UserRole.admin,UserRole.superadmin):
         raise HTTPException(403,"Een actieve beheerder is vereist.")
-    device = session.get(Device,serial)
+    device = session.exec(select(Device).where(Device.serial==serial).with_for_update()).first()
     if not device:
         raise HTTPException(404,"Q-Box niet gevonden.")
+    plan=session.get(DeviceLoxBerryProvisioning,serial)
+    if plan and plan.status=="pending":
+        raise HTTPException(409,"Het LoxBerry-wachtwoord wordt nog ingesteld. Wacht tot provisioning is afgerond.")
     return device
 
 

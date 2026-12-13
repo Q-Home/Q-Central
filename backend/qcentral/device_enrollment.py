@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from .config import get_settings
 from .db import get_session
-from .models import AuditLog, Device, DeviceSSHHost, DeviceBrowserSecret, Job
+from .models import AuditLog, Device, DeviceSSHHost, DeviceBrowserSecret, DeviceLoxBerryProvisioning, Job
 from .schemas import RegisterSerialRequest, RegisterSerialResponse
 from .security import hash_secret, new_token, require_admin
 from .software import _agent_releases
@@ -34,6 +34,9 @@ def _delete_device(serial: str, session: Session, actor: str):
     browser_secret = session.get(DeviceBrowserSecret,serial)
     if browser_secret:
         session.delete(browser_secret)
+    password_plan = session.get(DeviceLoxBerryProvisioning,serial)
+    if password_plan:
+        session.delete(password_plan)
     session.delete(device)
     session.commit()
     return {'ok': True, 'serial': serial, 'deleted_jobs': len(jobs), 'deleted_logs': len(old_logs)}
@@ -93,6 +96,7 @@ def install_script():
     sha256 = latest['sha256']
     version = latest.get('version') or 'unknown'
     setup_script = Path(__file__).with_name('device_setup.py').read_text()
+    credential_setup = Path(__file__).with_name('loxberry_device_setup.py').read_text()
     script = f'''#!/usr/bin/env bash
 set -euo pipefail
 CENTRAL_URL=""
@@ -139,6 +143,30 @@ python3 -m venv /opt/qbox-agent/venv
 /opt/qbox-agent/venv/bin/pip install --upgrade pip
 /opt/qbox-agent/venv/bin/pip install -r /opt/qbox-agent/requirements.txt
 printf '%s\n' {version!r} > /etc/qbox-agent/version
+install -d -m 0700 /opt/qbox-provision
+cat > /opt/qbox-provision/loxberry.py <<'QBX_LOXBERRY_PASSWORD_SETUP'
+{credential_setup}
+QBX_LOXBERRY_PASSWORD_SETUP
+chmod 0600 /opt/qbox-provision/loxberry.py
+/opt/qbox-agent/venv/bin/python /opt/qbox-provision/loxberry.py --prepare
+cat > /etc/systemd/system/qbox-loxberry-provision.service <<'PASSWORD_UNIT'
+[Unit]
+Description=Provision unique Q-Box LoxBerry credentials
+After=network-online.target qbox-agent.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/qbox-agent/venv/bin/python /opt/qbox-provision/loxberry.py
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=60
+TimeoutStartSec=180
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+PASSWORD_UNIT
 cat > /etc/systemd/system/qbox-agent.service <<'UNIT'
 [Unit]
 Description=Q-Box Agent
@@ -157,11 +185,15 @@ User=root
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
+systemctl enable qbox-agent.service qbox-loxberry-provision.service
 rm -f /etc/qbox-agent/agent-token
 cd /opt/qbox-agent
 /opt/qbox-agent/venv/bin/python -m qbox_agent --once --provision
 systemctl enable --now qbox-agent.service
 systemctl restart qbox-agent.service
+if ! systemctl restart qbox-loxberry-provision.service; then
+  echo "LoxBerry password provisioning is pending and will retry automatically."
+fi
 sleep 2
 systemctl --no-pager --full status qbox-agent.service | head -n 25 || true
 echo "Q-Box agent installed and provisioned. Serial: $SERIAL"

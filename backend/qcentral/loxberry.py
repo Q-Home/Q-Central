@@ -15,6 +15,7 @@ from sqlalchemy import delete, update
 from sqlmodel import Session
 
 from . import loxberry_secrets
+from .loxberry_provisioning import require_ready
 from .loxberry_secrets import BrowserCredentials
 from .config import get_settings
 from .db import engine, get_session
@@ -36,6 +37,7 @@ def browser_device(session, serial, actor):
         raise HTTPException(404, "Q-Box niet gevonden.")
     if not device.authorized or device.status == DeviceStatus.disabled:
         raise HTTPException(403, "Dit toestel is niet geautoriseerd.")
+    require_ready(session,serial)
     seen = device.last_seen
     if not seen or time.time() - seen.replace(tzinfo=timezone.utc).timestamp() > 600:
         raise HTTPException(409, "Het toestel is offline of de heartbeat is verouderd.")

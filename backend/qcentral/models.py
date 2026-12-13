@@ -113,3 +113,12 @@ class DeviceBrowserSecret(SQLModel, table=True):
     ciphertext: str
     updated_at: datetime = Field(default_factory=now_utc)
     updated_by: str = ""
+
+
+class DeviceLoxBerryProvisioning(SQLModel, table=True):
+    serial: str = Field(primary_key=True)
+    revision: str
+    ciphertext: str | None = None
+    status: str = "pending"
+    created_at: datetime = Field(default_factory=now_utc)
+    applied_at: datetime | None = None
