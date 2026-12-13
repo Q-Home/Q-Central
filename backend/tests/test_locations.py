@@ -127,3 +127,31 @@ class LocationTests(unittest.TestCase):
         self.assertEqual(self.client.post("/sites",json=self.site).status_code,200)
         self.assertEqual(self.client.delete("/api/sites/missing").status_code,404)
         self.assertEqual(self.client.patch("/api/customers/missing",json={"name":"Other"}).status_code,404)
+
+
+    def test_qhome_can_be_renamed_with_site_device_and_restart_consistency(self):
+        from urllib.parse import quote
+        self.client.post("/api/sites",json=self.site)
+        self.client.patch("/api/devices/box",json={"customer":"Q-Home","site":"Magazijn"})
+        renamed="Q / Home Belgium"
+        response=self.client.patch("/api/customers/Q-Home",json={"name":renamed})
+        self.assertEqual(response.status_code,200)
+        with Session(self.engine) as session:
+            self.api.seed_customers(session)
+            self.api.seed_customers(session)
+            device=session.get(self.Device,"box")
+            self.assertEqual((device.customer,device.site),(renamed,"Magazijn"))
+        data=self.client.get("/api/locations").json()
+        self.assertEqual({row["name"] for row in data["customers"]},{"NEW",renamed})
+        self.assertEqual(data["sites"][0]["customer"],renamed)
+        self.assertEqual(self.client.patch("/customers/"+quote(renamed,safe=""),
+            json={"name":"Q Home Europe"}).status_code,200)
+        with Session(self.engine) as session:
+            self.assertEqual(session.get(self.Device,"box").customer,"Q Home Europe")
+
+    def test_staging_identity_and_duplicate_names_remain_protected(self):
+        self.assertEqual(self.client.patch("/api/customers/NEW",json={"name":"Deployment"}).status_code,422)
+        self.client.post("/api/customers",json={"name":"Existing"})
+        self.assertEqual(self.client.patch("/api/customers/Q-Home",json={"name":"existing"}).status_code,409)
+        self.assertEqual({row["name"] for row in self.client.get("/api/locations").json()["customers"]},
+                         {"Q-Home","NEW","Existing"})

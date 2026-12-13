@@ -15,6 +15,13 @@ async function setup(page,role='admin') {
     else if(path==='/api/devices')data=[box];
     else if(path==='/api/monitoring/overview')data={devices:[box],totals:{devices:1,online:1}};
     else if(path==='/api/locations')data={customers,sites};
+    else if(path.startsWith('/api/customers/')&&method==='PATCH') {
+      const before=decodeURIComponent(path.slice('/api/customers/'.length)),after=route.request().postDataJSON().name;
+      const customer=customers.find(row=>row.name===before);customer.name=after;
+      for(const site of sites)if(site.customer===before)site.customer=after;
+      if(box.customer===before)box.customer=after;
+      data={name:after};
+    }
     else if(path==='/api/sites'&&method==='POST') {
       data={...route.request().postDataJSON(),id:'new-site'};sites.push(data);
     } else if(path==='/api/devices/box/metadata')data=box;
@@ -28,13 +35,13 @@ async function setup(page,role='admin') {
     } else if(path==='/api/devices/add-command')data={install_command:'install example',serial:'new'};
     await route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
   });
-  return {sites,box,errors};
+  return {sites,customers,box,errors};
 }
 
 test('sites page renders map and saves a physical address with an installer pin',async({page})=>{
   const {sites,errors}=await setup(page);
   await page.goto('/?tab=tenants');
-  await expect(page.getByRole('heading',{name:'Klanten en sites',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Klanten',exact:true})).toBeVisible();
   await expect(page.locator('.leaflet-container')).toHaveCount(1);
   await page.getByRole('button',{name:'Site aanmaken',exact:true}).first().click();
   await page.getByLabel('Sitenaam',{exact:true}).fill('Brugge');
@@ -99,4 +106,22 @@ test('map tiles send only the site origin under the production no-referrer heade
   await expect(page.locator('.leaflet-tile').first()).toHaveAttribute('referrerpolicy','strict-origin-when-cross-origin');
   await expect.poll(()=>tileHeaders.length).toBeGreaterThan(0);
   for(const headers of tileHeaders)expect(headers.referer).toBe(new URL(page.url()).origin+'/');
+});
+
+
+test('customer panel edits Q-Home separately from the physical sites below',async({page})=>{
+  const {sites,customers,box,errors}=await setup(page);
+  box.customer='Q-Home';box.site='Gent';
+  await page.goto('/?tab=tenants');
+  await expect(page.getByRole('heading',{name:'Klanten',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Fysieke sites (1)',exact:true})).toBeVisible();
+  await page.getByRole('article',{name:'Klant Q-Home',exact:true}).getByRole('button',{name:'Bewerken',exact:true}).click();
+  await page.getByLabel('Klantnaam wijzigen',{exact:true}).fill('Q Home Belgium');
+  await page.locator('.location-inline').getByRole('button',{name:'Opslaan',exact:true}).click();
+  await expect(page.getByRole('status').filter({hasText:'Klant opgeslagen.'})).toBeVisible();
+  await expect(page.getByRole('article',{name:'Klant Q Home Belgium',exact:true})).toContainText('1 devices');
+  expect(customers.some(row=>row.name==='Q-Home')).toBe(false);
+  expect(sites[0].customer).toBe('Q Home Belgium');
+  expect(box.customer).toBe('Q Home Belgium');
+  expect(errors).toEqual([]);
 });
