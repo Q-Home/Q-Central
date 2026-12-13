@@ -10,6 +10,9 @@ export default function LocationMap({points=[],onPick,position=null,center=null}
     const map=L.map(container.current).setView([50.85,4.35],8);
     mapRef.current=map;
     const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      // OSM requires a real Referer. Override the document policy for tiles only;
+      // cross-origin requests disclose the origin, never device/query parameters.
+      referrerPolicy:'strict-origin-when-cross-origin',
       maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
     tiles.on('tileerror',()=>setTileError(true));
