@@ -85,7 +85,16 @@ def post(client, cfg, path, body, token=None):
     return response.json()
 
 
+def is_loxberry(home=Path("/opt/loxberry")):
+    return ((home/"config/system/general.json").is_file()
+            and (home/"libs/perllib/LoxBerry/System.pm").is_file()
+            and (home/"webfrontend/htmlauth").is_dir())
+
+
 def prepare(client, cfg):
+    if not is_loxberry():
+        return "skipped"
+
     result=post(client,cfg,"/api/provision/loxberry/prepare",
                 {"serial":cfg["serial"],"claim_token":cfg["claim_token"]})
     if result.get("status") not in ("pending","applied","skipped"):

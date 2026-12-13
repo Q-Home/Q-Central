@@ -136,7 +136,8 @@ class PasswordProvisioningTests(unittest.TestCase):
         from qcentral import loxberry_device_setup as setup
         import requests
         cfg={"central_url":"https://central.test","serial":"QBX-one","claim_token":"claim-QBX-one"}
-        self.assertEqual(setup.prepare(self.client,cfg),"pending")
+        with patch.object(setup,"is_loxberry",return_value=True):
+            self.assertEqual(setup.prepare(self.client,cfg),"pending")
         self.enroll()
         original=setup.post
         applied=[]

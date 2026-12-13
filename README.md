@@ -88,6 +88,15 @@ removed and restored. Restoring power starts the device automatically.
 NanoPi and other hardware skip EEPROM configuration. Existing enrolled devices
 are not changed by updating Q-Central.
 
+On confirmed LoxBerry installations, enrollment enables the existing Apache HTTPS
+site and verifies a local TLS response. Detection requires the LoxBerry general
+configuration, Perl system library and authenticated web frontend. Other devices
+skip this step. HTTP and existing port settings stay in place. Missing certificates
+or invalid Apache configuration stop setup; failed activation removes only the new
+site link and reloads the previous configuration. Existing enrolled devices are
+not changed until setup is run again. Deploy the updated Central backend to serve
+the updated `/api/devices/install.sh` installer.
+
 On Central, create a serial:
 
 ```bash

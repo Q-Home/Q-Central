@@ -13,6 +13,12 @@ class SetupTests(unittest.TestCase):
     def credentials(self):
         return {"username":"loxberry","password":"X"*43}
 
+    def test_prepare_skips_non_loxberry_without_requesting_a_password(self):
+        client=Mock()
+        with patch.object(setup,"is_loxberry",return_value=False):
+            self.assertEqual(setup.prepare(client,{}),"skipped")
+        client.post.assert_not_called()
+
     def test_password_never_enters_argv_and_ack_follows_verified_install(self):
         calls=[]
         client=Mock()
