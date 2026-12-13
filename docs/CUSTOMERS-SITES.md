@@ -23,7 +23,8 @@ Caddy Permissions-Policy allowing geolocation for this origin only.
 
 Customers and sites can be renamed; existing device labels are updated in the
 same transaction to preserve the existing Portal API's customer/site name contract.
-The two default customers cannot be renamed or removed. A site with assigned devices
+Q-Home can be renamed from the Customers panel; startup does not recreate its old name.
+NEW keeps its reserved staging identity and cannot be renamed or removed. A site with assigned devices
 and a customer with sites or devices cannot be removed. Site ownership cannot be
 changed to another customer: create a new site and reassign the devices.
 

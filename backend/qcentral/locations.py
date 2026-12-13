@@ -32,15 +32,19 @@ def site_key(customer, name):
 
 
 def seed_customers(session):
-    for name in ("Q-Home", "NEW"):
-        if not session.get(Customer, name):
-            session.add(Customer(name=name, name_key=key(name)))
+    # Q-Home is an initial real customer, not an immutable system identity.
+    # Do not recreate it after a manager has renamed it.
+    with session.no_autoflush:
+        if not session.exec(select(Customer)).first():
+            session.add(Customer(name="Q-Home", name_key=key("Q-Home")))
+        if not session.get(Customer, "NEW"):
+            session.add(Customer(name="NEW", name_key=key("NEW")))
     try:
         session.commit()
     except IntegrityError:
         # Another worker may have initialized the same defaults.
         session.rollback()
-        if not all(session.get(Customer, name) for name in ("Q-Home", "NEW")):
+        if not session.get(Customer, "NEW"):
             raise
 
 
@@ -126,14 +130,14 @@ def create_customer(body: CustomerInput, actor=Depends(require_admin), session: 
 
 
 @router.patch("/api/customers/{name:path}")
-@router.patch("/customers/{name}")
+@router.patch("/customers/{name:path}")
 def update_customer(name: str, body: CustomerInput, actor=Depends(require_admin), session: Session=Depends(get_session)):
     editor(session, actor, registry=True)
     row = session.get(Customer, name)
     if not row:
         raise HTTPException(404, "Klant niet gevonden.")
-    if name in ("NEW", "Q-Home"):
-        raise HTTPException(422, "De standaardklanten behouden hun naam.")
+    if name == "NEW":
+        raise HTTPException(422, "NEW is de systeemklant voor nog niet toegewezen Q-Boxen.")
     if name == body.name:
         return {"name": name}
     if session.exec(select(Customer).where(Customer.name_key == key(body.name), Customer.name != name)).first():
@@ -152,8 +156,8 @@ def update_customer(name: str, body: CustomerInput, actor=Depends(require_admin)
     return {"name": body.name}
 
 
-@router.delete("/api/customers/{name}")
-@router.delete("/customers/{name}")
+@router.delete("/api/customers/{name:path}")
+@router.delete("/customers/{name:path}")
 def delete_customer(name: str, actor=Depends(require_admin), session: Session=Depends(get_session)):
     editor(session, actor, registry=True)
     row = session.get(Customer, name)

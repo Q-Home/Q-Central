@@ -60,19 +60,19 @@ export default function LocationsPage({devices,user,onChanged}) {
       {...form,name:form.name.trim(),address:form.address.trim(),...position},'Site opgeslagen.'))setForm(null);
   }
   return <div className="locations-page">
-    <section className="panel"><div className="panel-head"><div><h2>Klanten en sites</h2>
-      <p className="muted">Maak eerst een klant en fysiek adres aan. Koppel daarna de Q-Box via Add device, Toestel bewerken of de QR-sticker.</p></div>
+    <section className="panel"><div className="panel-head"><div><h2>Klanten</h2>
+      <p className="muted">Beheer hier je klanten en klantnamen. De fysieke sites en hun adressen staan hieronder.</p></div>
       <button className="ghost" disabled={loading||busy} onClick={load}>Vernieuwen</button></div>
       {error&&<p role="alert" className="error">{error}</p>}{notice&&<p role="status" className="notice">{notice}</p>}
       {loading&&<p role="status">Klanten en sites laden…</p>}
-      <div className="location-customer-list">{registry.customers.map(row=><article key={row.name}>
+      <div className="location-customer-list">{registry.customers.map(row=><article key={row.name} aria-label={'Klant '+row.name}>
         <strong>{row.name}</strong><p>{row.staging?'Nieuwe Q-Boxen, klaar voor deployment':
           registry.sites.filter(site=>site.customer===row.name).length+' fysieke sites'}</p>
         <span>{devices.filter(device=>device.customer===row.name).length} devices</span>
-        {canCustomers&&!['NEW','Q-Home'].includes(row.name)&&<div className="actions">
+        {canCustomers&&!row.staging&&<div className="actions">
           <button type="button" className="ghost" disabled={busy} onClick={()=>{setEditingCustomer(row.name);setCustomer(row.name);}}>Bewerken</button>
-          <button type="button" className="ghost" disabled={busy} onClick={()=>{if(confirm('Klant '+row.name+' verwijderen?'))
-            mutate('/customers/'+encodeURIComponent(row.name),'DELETE',null,'Klant verwijderd.');}}>Verwijderen</button></div>}
+          {row.name!=='Q-Home'&&<button type="button" className="ghost" disabled={busy} onClick={()=>{if(confirm('Klant '+row.name+' verwijderen?'))
+            mutate('/customers/'+encodeURIComponent(row.name),'DELETE',null,'Klant verwijderd.');}}>Verwijderen</button>}</div>}
       </article>)}</div>
       {canCustomers&&<form className="location-inline" onSubmit={saveCustomer}><label>{editingCustomer?'Klantnaam wijzigen':'Nieuwe klant'}
         <input required maxLength={255} value={customer} disabled={busy} onChange={event=>setCustomer(event.target.value)}/></label>
