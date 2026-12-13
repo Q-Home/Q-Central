@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session
 
 from .config import get_settings
+from .audit_shell import CommandMarkers, shell_command
+from .ssh_recordings import Recorder, RecordingError, RecordingLimit
 from .db import get_session, engine
 from .models import AuditLog, Device, DeviceSSHHost, DeviceStatus, User, UserRole
 from .security import SESSION_COOKIE_NAME, require_admin, require_agent_token, verify_admin_session, verify_secret
@@ -147,12 +149,18 @@ def terminal_size(message):
     return cols, rows
 
 
-async def relay(websocket, process, check_access):
+async def relay(websocket, process, check_access, recorder, markers):
     activity = time.monotonic()
 
     async def output():
+        async def deliver(events):
+            for kind,data in events:
+                await recorder.append(kind,data)
+                if kind == "o":
+                    await websocket.send_bytes(data)
         while chunk := await process.stdout.read(16384):
-            await websocket.send_bytes(chunk)
+            await deliver(markers.feed(chunk))
+        await deliver(markers.feed(b"",final=True))
 
     async def incoming():
         nonlocal activity
@@ -168,10 +176,13 @@ async def relay(websocket, process, check_access):
                 if not isinstance(data, str) or len(data) > 32768:
                     raise ValueError('Invalid terminal input')
                 activity = time.monotonic()
+                await recorder.append('i',data.encode())
                 process.stdin.write(data.encode())
                 await process.stdin.drain()
             elif message.get('type') == 'resize':
-                process.change_terminal_size(*terminal_size(message))
+                cols,rows = terminal_size(message)
+                await recorder.append('r',{'cols':cols,'rows':rows})
+                process.change_terminal_size(cols,rows)
             else:
                 raise ValueError('Invalid terminal message')
 
@@ -203,32 +214,53 @@ async def terminal(websocket: WebSocket, serial: str):
         return
     await websocket.accept()
     opened = False
+    recorder, recording_status, recording_reason = None, "closed", None
+    nonce = secrets.token_urlsafe(24)
     try:
+        try:
+            recorder = await asyncio.to_thread(Recorder,serial,actor,target)
+        except Exception as exc:
+            raise RecordingError("SSH recording could not start") from exc
         pinned = asyncssh.import_known_hosts(f'[{target}]:{SSH_PORT} {host_key}\n')
         async with asyncssh.connect(target, port=SSH_PORT, username='root',
                 client_keys=[client_key(serial)], known_hosts=pinned, config=None,
                 agent_path=None, password_auth=False, kbdint_auth=False,
                 connect_timeout=15, login_timeout=15) as connection:
-            async with connection.create_process(term_type='xterm-256color', term_size=(100, 30),
+            async with connection.create_process(command=shell_command(nonce), term_type='xterm-256color', term_size=(100, 30),
                                                   encoding=None, stderr=asyncssh.STDOUT) as process:
-                audit('ssh_session_opened', actor, serial, target)
+                audit('ssh_session_opened', actor, serial, json.dumps({'target':target,'recording_id':recorder.id}))
                 opened = True
-                await websocket.send_json({'type': 'connected', 'ip_address': target, 'username': 'root'})
+                await websocket.send_json({'type': 'connected', 'ip_address': target, 'username': 'root', 'recording_id': recorder.id, 'recording': True})
                 def check_access():
                     current_actor, current_target, current_key = websocket_access(websocket, serial)
                     if (current_actor, current_target, current_key) != (actor, target, host_key):
                         raise HTTPException(403, 'SSH access changed')
-                await relay(websocket, process, check_access)
+                await relay(websocket, process, check_access, recorder, CommandMarkers(nonce))
+                if process.exit_status not in (None,0):
+                    recording_status, recording_reason = 'failed', 'ssh_exit_'+str(process.exit_status)
     except WebSocketDisconnect:
-        pass
+        recording_reason = "browser_disconnected"
+    except RecordingError as exc:
+        recording_status = "limit_reached" if isinstance(exc,RecordingLimit) else "failed"
+        recording_reason = "recording_limit" if isinstance(exc,RecordingLimit) else "recording_write_failed"
+        audit("ssh_recording_failed",actor,serial,recording_reason)
+        with contextlib.suppress(RuntimeError,WebSocketDisconnect):
+            await websocket.send_json({"type":"error","message":
+                "De SSH-opname kon niet worden voortgezet. De sessie is gestopt om ongeregistreerde invoer te voorkomen."})
     except (OSError, asyncssh.Error, HTTPException, ValueError, TimeoutError) as exc:
+        recording_status, recording_reason = "failed", type(exc).__name__
         # Audit failure type only; do not leak credentials or key material.
         audit('ssh_session_failed', actor, serial, type(exc).__name__)
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await websocket.send_json({'type': 'error', 'message':
                 'SSH-verbinding gesloten of mislukt. Controleer agent, netwerk, SSH-service en je beheerderssessie.'})
     finally:
+        if recorder:
+            try:
+                await recorder.finish(recording_status,recording_reason)
+            except Exception:
+                audit("ssh_recording_finalize_failed",actor,serial,recorder.id)
         if opened:
-            audit('ssh_session_closed', actor, serial)
+            audit('ssh_session_closed', actor, serial, recorder.id if recorder else None)
         with contextlib.suppress(RuntimeError, WebSocketDisconnect):
             await websocket.close()

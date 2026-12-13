@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import unittest
@@ -13,6 +14,7 @@ class BrowserUITests(unittest.TestCase):
         self.browser = self.playwright.chromium.launch(headless=True)
         self.context = self.browser.new_context(viewport={"width":1440,"height":1000})
         self.role, self.messages, self.errors = "admin", [], []
+        self.websockets=[]
         self.device = {"serial":"QBX-fixture","name":"LoxBerry fixture","status":"online","authorized":True,
             "ip_address":"10.147.17.44","last_seen":"2026-12-13T08:00:00Z","model":"NanoPi R5C",
             "apps":[],"metrics":{}}
@@ -26,6 +28,16 @@ class BrowserUITests(unittest.TestCase):
                 data = [self.device]
             elif path == "/api/monitoring/overview":
                 data = {"devices":[self.device],"totals":{"devices":1,"online":1,"pending":0,"alerts":0}}
+            elif path == "/api/ssh/recordings":
+                data = {"recordings":[self.recording()]}
+            elif path.endswith("/events"):
+                data = {"recording":self.recording(),"events":[
+                    {"seq":0,"kind":"start","offset":0,"time":"2026-12-13T08:00:00+00:00","data":{"cols":100,"rows":30}},
+                    {"seq":1,"kind":"i","offset":0.1,"time":"2026-12-13T08:00:00.1+00:00","data":base64.b64encode(b"whoami\\r").decode()},
+                    {"seq":2,"kind":"c","offset":0.2,"time":"2026-12-13T08:00:00.2+00:00","data":{"command":"whoami","cwd":"/root"}},
+                    {"seq":3,"kind":"o","offset":0.3,"time":"2026-12-13T08:00:00.3+00:00","data":base64.b64encode(b"root\\r\\n").decode()},
+                    {"seq":4,"kind":"end","offset":0.5,"time":"2026-12-13T08:00:00.5+00:00","data":{}}],
+                    "complete":True,"next_after":4}
             elif path.endswith("/loxberry"):
                 data = {"serial":self.device["serial"],"url":"https://10.147.17.44/","ip_address":"10.147.17.44"}
             else:
@@ -38,6 +50,7 @@ class BrowserUITests(unittest.TestCase):
         self.context.route_web_socket("**/loxberry/ws",socket)
         self.page = self.context.new_page()
         self.page.on("pageerror",lambda error:self.errors.append(str(error)))
+        self.page.on("websocket",lambda websocket:self.websockets.append(websocket.url))
         self.base = os.environ["QCENTRAL_UI_TEST_URL"]
 
     def tearDown(self):
@@ -76,3 +89,28 @@ class BrowserUITests(unittest.TestCase):
         self.details()
         self.page.wait_for_timeout(500)
         self.assertEqual(self.page.get_by_role("button",name="Open LoxBerry",exact=True).count(),0)
+
+    def recording(self):
+        return {"id":"a"*32,"serial":"QBX-fixture","actor":"admin@example.test","actor_name":"Admin One",
+            "target":"10.147.17.44","started_at":"2026-12-13T08:00:00+00:00",
+            "ended_at":"2026-12-13T08:00:00.5+00:00","status":"closed","event_count":5,"byte_count":30,
+            "duration":0.5,"last_digest":"b"*64,"reason":None}
+
+    def test_ssh_recording_replay_shows_actor_commands_and_never_opens_ssh(self):
+        self.page.goto(self.base+"/ssh-recordings?device=QBX-fixture")
+        self.page.locator(".recording-list button").first.click()
+        self.page.get_by_role("status").filter(has_text="integriteit gecontroleerd").wait_for()
+        self.assertIn("admin@example.test",self.page.locator(".recording-meta").inner_text())
+        self.page.get_by_role("checkbox",name="Ruwe toetsinvoer tonen").check()
+        self.assertIn("whoami",self.page.locator(".recording-timeline").inner_text())
+        self.assertIn("Admin One",self.page.locator(".recording-timeline").inner_text())
+        self.page.get_by_role("button",name="Afspelen",exact=True).click()
+        self.page.wait_for_timeout(800)
+        self.assertIn("0.5 / 0.5",self.page.locator(".recording-controls").inner_text())
+        self.page.get_by_role("button",name="Naar begin",exact=True).click()
+        self.page.get_by_role("slider",name="Replay tijdstip").focus()
+        self.page.keyboard.press("End")
+        self.page.wait_for_timeout(100)
+        self.assertEqual(self.websockets,[])
+        self.assertEqual(self.page.locator(".enroll-fab,.device-tools-fab").count(),0)
+        self.assertEqual(self.errors,[])

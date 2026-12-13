@@ -89,4 +89,4 @@ function addButton(){
   document.body.appendChild(del);
 }
 
-window.addEventListener('load',()=>{if(!['/terminal','/loxberry'].includes(window.location.pathname))setTimeout(addButton,800);});
+window.addEventListener('load',()=>{if(!['/terminal','/loxberry','/ssh-recordings'].includes(window.location.pathname))setTimeout(addButton,800);});

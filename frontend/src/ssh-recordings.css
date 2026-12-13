@@ -1,0 +1,12 @@
+.recordings-page{min-height:100vh;background:#f8fafc;color:#172033;padding:24px}.recordings-page h1{margin-top:0}.recordings-page button,.recordings-page select,.recordings-page input{font:inherit}
+.recordings-page button,.recording-controls a{border:1px solid #cbd5e1;border-radius:8px;padding:9px 12px;background:white;color:#172033;cursor:pointer}.recordings-page button:disabled{opacity:.5;cursor:default}
+.recording-sensitive{background:#fff7ed;border:1px solid #fed7aa;padding:12px;border-radius:8px}.recording-filters,.recording-controls{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:16px 0}
+.recording-filters label{display:grid;gap:5px}.recording-filters input{padding:9px;border:1px solid #cbd5e1;border-radius:8px}
+.recording-layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px}.recording-list,.recording-detail{background:white;border:1px solid #e2e8f0;border-radius:12px;padding:16px;min-width:0}
+.recording-list>button{display:flex;flex-direction:column;align-items:start;gap:6px;width:100%;margin-bottom:10px;text-align:left;overflow-wrap:anywhere}.recording-list>button.selected{border-color:#2563eb;background:#eff6ff}
+.recording-meta p{margin:8px 0}.recording-meta code{font-size:12px;overflow-wrap:anywhere}.recording-controls label{display:flex;gap:6px;align-items:center}
+.recording-terminal{height:470px;overflow:auto;background:#0b1220;padding:12px;border-radius:8px}.recording-detail>input[type=range]{width:100%;margin:12px 0}
+.recording-timeline{overflow:auto;max-height:500px}.recording-timeline table{width:100%;border-collapse:collapse}.recording-timeline td,.recording-timeline th{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+.recording-timeline tr{cursor:pointer}.recording-timeline tr.played{background:#eff6ff}.recording-timeline pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:700px}
+.recording-timeline small{display:block;color:#64748b}.ssh-recording-notice{margin:8px 0;color:#fbbf24;font-size:13px}.ssh-recording-notice a{color:#7dd3fc}
+@media(max-width:900px){.recording-layout{grid-template-columns:1fr}.recordings-page{padding:12px}.recording-terminal{height:400px}}

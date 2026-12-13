@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     ota_verify_signatures: bool = True
     ota_public_key_pem: str | None = None
     ssh_key_dir: str = '/data/ssh'
+    ssh_recording_dir: str = '/data/ssh-recordings'
+    ssh_recording_key: str | None = None
+    ssh_recording_max_bytes: int = Field(default=128*1024*1024,ge=1024)
+    ssh_recording_max_events: int = Field(default=200000,ge=100)
     browser_worker_url: str = 'ws://loxberry-browser:8090/session'
     geoip_allowed_countries: str = ""
 

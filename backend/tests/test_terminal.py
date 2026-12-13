@@ -28,7 +28,7 @@ class TerminalTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.settings = terminal.get_settings().model_copy(update={
-            'ssh_key_dir': self.tmp.name, 'external_url': 'https://central.example.test'})
+            'ssh_key_dir': self.tmp.name, 'ssh_recording_dir':str(Path(self.tmp.name)/'recordings'), 'external_url': 'https://central.example.test'})
         self.setting_patch = patch.object(terminal, 'get_settings', return_value=self.settings)
         self.setting_patch.start()
         self.addCleanup(self.setting_patch.stop)
@@ -38,6 +38,11 @@ class TerminalTests(unittest.TestCase):
         self.engine_patch = patch.object(terminal, 'engine', self.engine)
         self.engine_patch.start()
         self.addCleanup(self.engine_patch.stop)
+        from qcentral import ssh_recordings
+        for name,value in (('engine',self.engine),('get_settings',lambda:self.settings)):
+            recording_patch=patch.object(ssh_recordings,name,value)
+            recording_patch.start()
+            self.addCleanup(recording_patch.stop)
         app = FastAPI()
         app.include_router(terminal.router)
         def db():
