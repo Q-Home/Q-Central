@@ -116,6 +116,11 @@ class ProductionTests(unittest.TestCase):
     def test_qr_assignment_is_authenticated_validated_and_protects_concurrent_changes(self):
         _,ticket=self.start();self.register(ticket)
         path="/api/production/devices/"+self.serial+"/assign"
+        with Session(self.engine) as session:
+            device=session.get(self.Device,self.serial);device.agent_token_hash="agent-hash"
+            session.add(device)
+            self.api.observe_heartbeat(session,self.serial)
+            session.commit()
         body={"customer":"Customer A","site":"Gent","expected_customer":"NEW","expected_site":"NEW"}
         self.assertEqual(self.client.post(path,json={**body,"customer":"NEW"}).status_code,422)
         self.assertEqual(self.client.post(path,json=body).status_code,200)
@@ -155,3 +160,10 @@ class ProductionTests(unittest.TestCase):
             row=session.get(self.Run,run["id"]);row.expires_at=time.time()-1
             session.add(row);session.commit()
         self.assertEqual(self.client.get("/api/production/runs/"+run["id"]).json()["status"],"ready")
+
+    def test_sticker_and_assignment_require_completed_factory_installation(self):
+        _,ticket=self.start();self.register(ticket)
+        prefix="/api/production/devices/"+self.serial
+        self.assertEqual(self.client.get(prefix+"/label").status_code,409)
+        self.assertEqual(self.client.post(prefix+"/assign",json={
+            "customer":"Customer","site":"Site","expected_customer":"NEW","expected_site":"NEW"}).status_code,409)

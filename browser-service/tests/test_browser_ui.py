@@ -261,8 +261,12 @@ class BrowserUITests(unittest.TestCase):
         production.get_by_label("Productiecommando").wait_for()
         self.assertNotIn("--serial",production.get_by_label("Productiecommando").input_value())
         serial=self.factory_metadata["serial"]
-        self.production_run.update({"serial":serial,"status":"ready",
+        self.production_run.update({"serial":serial,"status":"enrolled",
             "assignment_url":self.base+"/assign?device="+serial,"label_url":"/labels?device="+serial})
+        production.get_by_role("status").filter(has_text="Serienummer geregistreerd").wait_for(timeout=10000)
+        self.assertEqual(production.get_by_role("link",name="Print sticker",exact=True).count(),0)
+        self.assertEqual(production.get_by_role("link",name="Klant en site toewijzen",exact=True).count(),0)
+        self.production_run["status"]="ready"
         production.get_by_role("status").filter(has_text="Productie voltooid").wait_for(timeout=10000)
         self.assertEqual(production.locator(".production-result .factory-serial").inner_text(),serial)
         with self.context.expect_page() as printed:

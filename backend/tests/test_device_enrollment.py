@@ -16,9 +16,10 @@ class EnrollmentInstallerTests(unittest.TestCase):
         # own settings before qcentral's cached configuration is loaded.
         os.environ.setdefault('Q_CENTRAL_SECRET_KEY', 'qcentral-provisioning-test-key-at-least-32-chars')
         os.environ.setdefault('Q_CENTRAL_DATABASE_URL', 'sqlite://')
-        from qcentral.device_enrollment import router
+        from qcentral.device_enrollment import router,stripped_router
         app = FastAPI()
         app.include_router(router)
+        app.include_router(stripped_router)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
         self.releases = patch('qcentral.device_enrollment._agent_releases', return_value={
@@ -46,6 +47,14 @@ class EnrollmentInstallerTests(unittest.TestCase):
         self.assertLess(script.index('loxberry.py --prepare'),script.index('--once --provision'))
         self.assertGreater(script.index('systemctl restart qbox-loxberry-provision.service'),script.index('--once --provision'))
         self.assertLess(script.index('systemctl enable qbox-agent.service qbox-loxberry-provision.service'),script.index('--once --provision'))
+
+    def test_proxy_stripped_install_route_returns_the_complete_installer(self):
+        full=self.client.get('/api/devices/install.sh')
+        stripped=self.client.get('/devices/install.sh')
+        self.assertEqual(stripped.status_code,200)
+        self.assertEqual(stripped.text,full.text)
+        self.assertIn('--once --provision',stripped.text)
+        self.assertIn('QBX_LOXBERRY_PASSWORD_SETUP',stripped.text)
 
     def test_installer_has_valid_bash_syntax(self):
         bash = shutil.which('bash')

@@ -190,12 +190,20 @@ def finish(body:FinishRequest,response:Response,session:Session=Depends(get_sess
     return run_payload(session,row)
 
 
+def require_production_ready(session,serial):
+    row=session.exec(select(ProductionRun).where(ProductionRun.serial==serial)
+        .order_by(ProductionRun.created_at.desc()).limit(1)).first()
+    if row and run_payload(session,row)["status"]!="ready":
+        raise HTTPException(409,"De productie van deze Q-Box is nog niet afgerond. Rond eerst de volledige installatie en agentaanmelding af.")
+
+
 @router.get("/api/production/devices/{serial}/label")
 @router.get("/production/devices/{serial}/label")
 def label(serial:str,actor=Depends(require_admin),session:Session=Depends(get_session)):
     administrator(session,actor)
     if not session.get(Device,serial):
         raise HTTPException(404,"Toestel niet gevonden.")
+    require_production_ready(session,serial)
     return {"serial":serial,"assignment_url":link(serial),"qr_url":"/api/production/devices/"+quote(serial,safe="")+"/qr.svg"}
 
 
@@ -216,6 +224,7 @@ def assign(serial:str,body:AssignmentRequest,actor=Depends(require_admin),sessio
     device=session.exec(select(Device).where(Device.serial==serial).with_for_update()).first()
     if not device:
         raise HTTPException(404,"Toestel niet gevonden.")
+    require_production_ready(session,serial)
     if (device.customer,device.site)!=(body.expected_customer,body.expected_site):
         raise HTTPException(409,"De koppeling is intussen gewijzigd. Vernieuw de pagina en controleer de huidige toewijzing.")
     changes=DeviceMetadataUpdate(customer=body.customer,site=body.site)
