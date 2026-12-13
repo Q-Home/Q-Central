@@ -17,7 +17,7 @@ class BrowserUITests(unittest.TestCase):
         self.authenticated=True
         self.auth_provider="entra"
         self.production_run=None
-        self.factory_metadata={"serial":"QBX-001122334455","name":None,"customer":"NEW","site":"NEW","updated_at":"2026-12-13T11:00:00+00:00"}
+        self.factory_metadata={"serial":"QBX-001122334455","name":None,"customer":"NEW","site":None,"updated_at":"2026-12-13T11:00:00+00:00"}
         self.assignments=[]
         self.websockets=[]
         self.secret_writes=[]
@@ -41,6 +41,14 @@ class BrowserUITests(unittest.TestCase):
                 data={"username":"admin","role":self.role}
             elif path == "/api/auth/config":
                 data = {"provider":self.auth_provider,"configured":True}
+            elif path == "/api/locations":
+                data={"customers":[{"name":name,"staging":name=="NEW"} for name in
+                    ("Q-Home","NEW","Customer A","Customer B")],
+                    "sites":[{"id":customer+name,"customer":customer,"name":name,
+                        "address":"Teststraat 1, Gent, België","latitude":51.05,"longitude":3.72}
+                        for customer,name in (("Q-Home","Gent"),("Customer A","Old site"),("Customer B","Gent"))]}
+            elif path.endswith("/location-suggestion"):
+                data={"suggestion":None}
             elif path == "/api/devices/QBX-fixture" and route.request.method=="PATCH":
                 changes=route.request.post_data_json
                 self.device_patches.append(changes)
@@ -201,8 +209,8 @@ class BrowserUITests(unittest.TestCase):
         self.page.get_by_role("button",name="Toestel bewerken",exact=True).click()
         form=self.page.get_by_role("form",name="Toestel bewerken")
         form.get_by_label("Naam",exact=True).fill("Magazijn Gent")
-        form.get_by_label("Klant",exact=True).fill("Q-Home")
-        form.get_by_label("Site",exact=True).fill(" Gent ")
+        form.get_by_label("Klant",exact=True).select_option("Q-Home")
+        form.get_by_label("Site / fysiek adres",exact=True).select_option("Gent")
         # A live refresh replaces device props without erasing the current draft.
         with self.page.expect_response("**/api/monitoring/overview"):
             self.page.get_by_role("button",name="Auto refresh:",exact=False).click()
@@ -294,11 +302,11 @@ class BrowserUITests(unittest.TestCase):
         self.page.get_by_role("button",name="Aanmelden",exact=True).click()
         self.page.get_by_role("heading",name="Q-Box toewijzen",exact=True).wait_for()
         self.assertIn("device="+serial,self.page.url)
-        self.page.get_by_label("Klant",exact=True).fill("Customer B")
-        self.page.get_by_label("Site",exact=True).fill("Gent")
+        self.page.get_by_label("Klant",exact=True).select_option("Customer B")
+        self.page.get_by_label("Site / fysiek adres",exact=True).select_option("Gent")
         self.page.get_by_role("button",name="Toewijzen",exact=True).click()
         self.page.get_by_role("status").filter(has_text="Q-Box toegewezen").wait_for()
-        self.assertEqual(self.assignments,[{"customer":"Customer B","site":"Gent","expected_customer":"NEW","expected_site":"NEW"}])
+        self.assertEqual(self.assignments,[{"customer":"Customer B","site":"Gent","expected_customer":"NEW","expected_site":None}])
         self.assertEqual(self.errors,[])
 
     def test_readonly_account_cannot_open_factory_workflows(self):

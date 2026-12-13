@@ -1,4 +1,5 @@
-import React,{useEffect} from 'react';
+import AddDeviceWizard from './components/AddDeviceWizard.jsx';
+import React,{useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 
 const API = '/api';
@@ -60,6 +61,7 @@ async function openDeleteWizard(){
 }
 
 export function DeviceTools({user}) {
+  const [adding,setAdding]=useState(false);
   const allowed=['admin','superadmin'].includes(user?.role);
   useEffect(()=>{
     if(allowed)ensureStyles();
@@ -68,6 +70,8 @@ export function DeviceTools({user}) {
   if(!allowed)return null;
   return createPortal(React.createElement(React.Fragment,null,
     React.createElement('button',{className:'enroll-fab',onClick:openWizard},'+ Productie'),
-    React.createElement('button',{className:'device-tools-fab',onClick:openDeleteWizard},'Delete Device')
+    React.createElement('button',{className:'device-tools-fab',style:{bottom:78,background:'#2563eb'},onClick:()=>setAdding(true)},'+ Add device'),
+    React.createElement('button',{className:'device-tools-fab',style:{bottom:132},onClick:openDeleteWizard},'Delete Device'),
+    adding&&React.createElement(AddDeviceWizard,{onClose:()=>setAdding(false)})
   ),document.body);
 }

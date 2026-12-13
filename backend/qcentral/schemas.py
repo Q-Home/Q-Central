@@ -33,8 +33,8 @@ class UserUpdateRequest(BaseModel):
 
 
 class RegisterSerialRequest(BaseModel):
-    serial: str
-    customer: str | None = None
+    serial: str = Field(min_length=1, max_length=255)
+    customer: str = Field(default="NEW", min_length=1, max_length=255)
     site: str | None = None
     name: str | None = None
     model: str | None = None

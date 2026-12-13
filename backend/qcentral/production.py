@@ -24,6 +24,7 @@ from .db import get_session
 from .device_metadata import DeviceMetadataUpdate,DeviceMetadataResponse,apply_metadata,administrator
 from .models import ProductionRun,Device,DeviceStatus,DeviceLoxBerryProvisioning,AuditLog
 from .security import require_admin,hash_secret,new_token,verify_secret
+from .locations import editor
 
 router=APIRouter(tags=["Production"])
 TTL=2*60*60
@@ -159,7 +160,7 @@ def enroll(body:EnrollRequest,response:Response,session:Session=Depends(get_sess
         if device:
             raise HTTPException(409,"Dit serienummer bestaat al. Bestaande Q-Boxen worden niet opnieuw ingeschreven.")
         claim=new_token("claim")
-        session.add(Device(serial=serial,claim_token_hash=hash_secret(claim),name=serial,customer="NEW",site="NEW"))
+        session.add(Device(serial=serial,claim_token_hash=hash_secret(claim),name=serial,customer="NEW",site=None))
         row.serial,row.status=serial,"enrolled"
         row.claim_ciphertext=cipher().encrypt(json.dumps({"serial":serial,"run":row.id,"claim":claim}).encode()).decode()
         session.add(row)
@@ -218,7 +219,7 @@ def qr(serial:str,actor=Depends(require_admin),session:Session=Depends(get_sessi
 @router.post("/api/production/devices/{serial}/assign",response_model=DeviceMetadataResponse)
 @router.post("/production/devices/{serial}/assign",response_model=DeviceMetadataResponse)
 def assign(serial:str,body:AssignmentRequest,actor=Depends(require_admin),session:Session=Depends(get_session)):
-    administrator(session,actor)
+    editor(session,actor)
     if not body.customer or not body.site or body.customer.upper()=="NEW" or body.site.upper()=="NEW":
         raise HTTPException(422,"Vul een klant en site in om de Q-Box toe te wijzen.")
     device=session.exec(select(Device).where(Device.serial==serial).with_for_update()).first()

@@ -36,7 +36,14 @@ class ProductionProxyTests(unittest.TestCase):
         engine=create_engine("sqlite://",connect_args={"check_same_thread":False},poolclass=StaticPool)
         SQLModel.metadata.create_all(engine)
         self.addCleanup(engine.dispose)
+        from qcentral.locations import seed_customers, site_key
+        from qcentral.models import Customer, Site
         with Session(engine) as session:
+            seed_customers(session)
+            session.add(Customer(name="Customer A",name_key="customer a"))
+            session.add(Site(id="gent",customer="Customer A",name="Gent",
+                registry_key=site_key("Customer A","Gent"),address="Teststraat 1, Gent, België",
+                latitude=51.05,longitude=3.72))
             session.add(User(username="admin",credential_hash="unused",role=UserRole.admin))
             session.commit()
         previous=app.dependency_overrides.copy()
@@ -49,6 +56,10 @@ class ProductionProxyTests(unittest.TestCase):
         self.addCleanup(client.close)
         client.cookies.set("qcentral_session",create_admin_session("admin",provider=get_settings().auth_mode))
         release={"latest":{"ready":True,"url":"https://example.test/agent.tar.gz","sha256":"a"*64,"version":"10.0.14"}}
+        self.assertEqual(client.post("/api/serials",json={
+            "serial":"unregistered","customer":"Unknown","site":"Gent"}).status_code,422)
+        self.assertEqual(client.post("/api/serials",json={
+            "serial":"registered","customer":"Customer A","site":"Gent"}).status_code,200)
         serial="QBX-001122334455"
         with tempfile.TemporaryDirectory() as directory,patch("qcentral.device_enrollment._agent_releases",return_value=release):
             root=Path(directory)
@@ -91,7 +102,7 @@ class ProductionProxyTests(unittest.TestCase):
                 with Session(engine) as session:
                     device=session.get(Device,serial)
                     self.assertTrue(verify_secret(token.read_text().strip(),device.agent_token_hash))
-                    self.assertEqual((device.name,device.customer,device.site),(serial,"NEW","NEW"))
+                    self.assertEqual((device.name,device.customer,device.site),(serial,"NEW",None))
                     self.assertIsNotNone(session.get(DeviceBrowserSecret,serial))
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(setup.produce(base,ticket,hardware,transport,install),serial)
@@ -101,6 +112,6 @@ class ProductionProxyTests(unittest.TestCase):
             self.assertEqual(label.status_code,200)
             self.assertIn("/assign?device="+serial,label.json()["assignment_url"])
             assigned=client.post("/api/production/devices/"+serial+"/assign",json={
-                "customer":"Customer A","site":"Gent","expected_customer":"NEW","expected_site":"NEW"})
+                "customer":"Customer A","site":"Gent","expected_customer":"NEW","expected_site":None})
             self.assertEqual(assigned.status_code,200)
             self.assertEqual(assigned.json()["site"],"Gent")

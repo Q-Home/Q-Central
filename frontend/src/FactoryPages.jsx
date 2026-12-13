@@ -1,5 +1,8 @@
 import React,{useEffect,useState} from 'react';
 import './factory.css';
+import './locations.css';
+import LocationSelect from './components/LocationSelect.jsx';
+import LocationSuggestion from './components/LocationSuggestion.jsx';
 
 async function api(path,options={}) {
   const response=await fetch('/api'+path,{credentials:'include',cache:'no-store',...options,
@@ -38,7 +41,7 @@ function Authenticated({children}) {
       <label>Gebruikersnaam<input required autoComplete="username" value={username} onChange={event=>setUsername(event.target.value)}/></label>
       <label>Wachtwoord<input required type="password" autoComplete="current-password" value={password} onChange={event=>setPassword(event.target.value)}/></label>
       <button disabled={busy}>Aanmelden</button></form>:<p>Authenticatie is niet beschikbaar. Vernieuw de pagina.</p>}</main>;
-  if(!['admin','superadmin'].includes(user.role))return <main className="factory-page"><h1>Geen toegang</h1><p>Een beheerder moet deze handeling uitvoeren.</p></main>;
+  if(!['admin','superadmin',...(location.pathname==='/assign'?['installer']:[])].includes(user.role))return <main className="factory-page"><h1>Geen toegang</h1><p>Een beheerder moet deze handeling uitvoeren.</p></main>;
   return children;
 }
 
@@ -69,7 +72,7 @@ function Production() {
     catch{setError('Kopieer het commando uit het tekstvak.');}
   }
   return <main className="factory-page"><header><div><h1>Q-Box productie</h1>
-    <p>Het toestel bepaalt zelf zijn serienummer uit het vaste Ethernet-MAC-adres. Klant en site beginnen op NEW.</p></div><a href="/">Q-Central</a></header>
+    <p>Het toestel bepaalt zelf zijn serienummer uit het vaste Ethernet-MAC-adres. De klant begint op NEW; het fysieke adres wordt bij deployment gekozen.</p></div><a href="/">Q-Central</a></header>
     <button disabled={busy} onClick={start}>{busy?'Voorbereiden…':run?'Volgende Q-Box':'Start productie'}</button>
     {error&&<p role="alert">{error}</p>}
     {command&&<section><h2>Uitvoeren op de Q-Box</h2><p>Kopieer naar een root-shell. Dit commando is twee uur geldig en kan één toestel inschrijven.</p>
@@ -110,8 +113,9 @@ function Assignment() {
     {error&&<p role="alert">{error} <button className="ghost" onClick={()=>load().catch(failure=>setError(failure.message))}>Vernieuwen</button></p>}
     {saved&&<p role="status" className="factory-success">Q-Box toegewezen aan {device.customer} · {device.site}.</p>}
     {device&&<form className="assignment-form" onSubmit={save}><p>Huidige koppeling: {device.customer||'—'} · {device.site||'—'}</p>
-      <fieldset disabled={busy}><label>Klant<input required maxLength={255} value={customer} onChange={event=>setCustomer(event.target.value)}/></label>
-      <label>Site<input required maxLength={255} value={site} onChange={event=>setSite(event.target.value)}/></label>
+      <LocationSuggestion serial={serial}/>
+      <fieldset disabled={busy}><LocationSelect allowStaging={false} value={{customer,site}}
+        onChange={value=>{setCustomer(value.customer);setSite(value.site);}} disabled={busy}/>
       <button>{busy?'Opslaan…':device.customer!=='NEW'&&device.site!=='NEW'?'Toewijzing bijwerken':'Toewijzen'}</button></fieldset></form>}
   </main>;
 }

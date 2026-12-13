@@ -135,3 +135,21 @@ class ProductionRun(SQLModel, table=True):
     status: str = "waiting"
     agent_seen: bool = False
     finished_at: datetime | None = None
+
+
+# Registry tables are additive: existing device labels remain readable during rollout.
+class Customer(SQLModel, table=True):
+    name: str = Field(primary_key=True)
+    name_key: str = Field(index=True, unique=True)
+    created_at: datetime = Field(default_factory=now_utc)
+
+
+class Site(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    customer: str = Field(index=True)
+    name: str
+    registry_key: str = Field(index=True, unique=True)
+    address: str
+    latitude: float
+    longitude: float
+    updated_at: datetime = Field(default_factory=now_utc)

@@ -19,7 +19,18 @@ class DeviceMetadataTests(unittest.TestCase):
         self.engine=create_engine("sqlite://",connect_args={"check_same_thread":False},poolclass=StaticPool)
         SQLModel.metadata.create_all(self.engine)
         self.addCleanup(self.engine.dispose)
+        from qcentral.locations import seed_customers, site_key
+        from qcentral.models import Customer, Site
         with Session(self.engine) as session:
+            seed_customers(session)
+            session.add(Customer(name="Customer A",name_key="customer a"))
+            for name in ("Old site","New site","Allowed","Planning"):
+                session.add(Site(id=name,customer="Customer A",name=name,
+                    registry_key=site_key("Customer A",name),address="Teststraat 1, Gent, België",
+                    latitude=51.05,longitude=3.72))
+            session.add(Site(id="gent",customer="Q-Home",name="Gent",
+                registry_key=site_key("Q-Home","Gent"),address="Teststraat 2, Gent, België",
+                latitude=51.05,longitude=3.72))
             session.add(User(username="admin@example.test",credential_hash="unused",role=UserRole.admin))
             session.add(Device(serial="QBX-one",claim_token_hash="claim-hash",agent_token_hash="agent-hash",
                 name="Old name",customer="Customer A",site="Old site",ip_address="10.147.17.44",
@@ -53,10 +64,11 @@ class DeviceMetadataTests(unittest.TestCase):
 
     def test_partial_updates_preserve_other_labels_and_explicit_empty_clears(self):
         self.assertEqual(self.patch({"site":"New site"}).status_code,200)
-        response=self.patch({"name":"  ","customer":None})
+        self.assertEqual(self.patch({"customer":None}).status_code,422)
+        response=self.patch({"name":"  "})
         self.assertEqual(response.json()["site"],"New site")
         self.assertIsNone(response.json()["name"])
-        self.assertIsNone(response.json()["customer"])
+        self.assertEqual(response.json()["customer"],"Customer A")
         with Session(self.engine) as session:
             self.assertEqual(session.get(self.Device,"QBX-one").site,"New site")
 
@@ -69,8 +81,8 @@ class DeviceMetadataTests(unittest.TestCase):
             self.assertEqual(session.get(self.Device,"QBX-one").updated_at,before)
             self.assertEqual(session.exec(select(self.Audit)).all(),[])
 
-    def test_only_active_admins_and_superadmins_can_save(self):
-        for role in (self.Role.readonly,self.Role.support,self.Role.installer):
+    def test_only_active_editors_can_save(self):
+        for role in (self.Role.readonly,self.Role.support):
             with Session(self.engine) as session:
                 user=session.get(self.User,"admin@example.test");user.role=role
                 session.add(user);session.commit()
@@ -79,6 +91,10 @@ class DeviceMetadataTests(unittest.TestCase):
             user=session.get(self.User,"admin@example.test");user.role=self.Role.superadmin
             session.add(user);session.commit()
         self.assertEqual(self.patch({"site":"Allowed"}).status_code,200)
+        with Session(self.engine) as session:
+            user=session.get(self.User,"admin@example.test");user.role=self.Role.installer
+            session.add(user);session.commit()
+        self.assertEqual(self.patch({"site":"Planning"}).status_code,200)
         with Session(self.engine) as session:
             user=session.get(self.User,"admin@example.test");user.is_active=False
             session.add(user);session.commit()

@@ -11,6 +11,7 @@ from .models import AuditLog, Device, DeviceSSHHost, DeviceBrowserSecret, Device
 from .schemas import RegisterSerialRequest, RegisterSerialResponse
 from .security import hash_secret, new_token, require_admin
 from .software import _agent_releases
+from .locations import validate_assignment, editor
 
 router = APIRouter(prefix='/api/devices', tags=['Devices'])
 stripped_router = APIRouter(prefix='/devices', tags=['Devices'])
@@ -46,6 +47,8 @@ def _delete_device(serial: str, session: Session, actor: str):
 @router.post('/add', response_model=RegisterSerialResponse)
 @stripped_router.post('/add', response_model=RegisterSerialResponse)
 def add_device(body: RegisterSerialRequest, session: Session = Depends(get_session), actor: str = Depends(require_admin)):
+    editor(session, actor, registry=True)
+    body.customer, body.site = validate_assignment(session, body.customer, body.site)
     if session.get(Device, body.serial):
         raise HTTPException(status_code=409, detail='serial already exists')
     claim_token = new_token('claim')
