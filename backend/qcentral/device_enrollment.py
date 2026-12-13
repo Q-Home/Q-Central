@@ -13,6 +13,7 @@ from .security import hash_secret, new_token, require_admin
 from .software import _agent_releases
 
 router = APIRouter(prefix='/api/devices', tags=['Devices'])
+stripped_router = APIRouter(prefix='/devices', tags=['Devices'])
 compat_router = APIRouter(tags=['Devices'])
 
 ZEROTIER_NETWORK_ID = '9445e68adada0b99'
@@ -43,6 +44,7 @@ def _delete_device(serial: str, session: Session, actor: str):
 
 
 @router.post('/add', response_model=RegisterSerialResponse)
+@stripped_router.post('/add', response_model=RegisterSerialResponse)
 def add_device(body: RegisterSerialRequest, session: Session = Depends(get_session), actor: str = Depends(require_admin)):
     if session.get(Device, body.serial):
         raise HTTPException(status_code=409, detail='serial already exists')
@@ -54,6 +56,7 @@ def add_device(body: RegisterSerialRequest, session: Session = Depends(get_sessi
 
 
 @router.delete('/{serial}')
+@stripped_router.delete('/{serial}')
 def delete_device(serial: str, session: Session = Depends(get_session), actor: str = Depends(require_admin)):
     return _delete_device(serial, session, actor)
 
@@ -79,6 +82,7 @@ def delete_device_post_singular(serial: str, session: Session = Depends(get_sess
 
 
 @router.post('/add-command')
+@stripped_router.post('/add-command')
 def add_device_command(body: RegisterSerialRequest, session: Session = Depends(get_session), actor: str = Depends(require_admin)):
     result = add_device(body, session, actor)
     central = str(get_settings().external_url).rstrip('/')
@@ -87,6 +91,7 @@ def add_device_command(body: RegisterSerialRequest, session: Session = Depends(g
 
 
 @router.get('/install.sh', response_class=PlainTextResponse)
+@stripped_router.get('/install.sh', response_class=PlainTextResponse)
 def install_script():
     releases = _agent_releases()
     latest = releases.get('latest') or {}

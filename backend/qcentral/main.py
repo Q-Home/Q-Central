@@ -15,7 +15,7 @@ from .models import AuditLog, Device, DeviceStatus, Job, User, UserRole
 from .schemas import HeartbeatRequest, JobCreateRequest, LoginRequest, ProfileUpdateRequest, ProvisionRequest, ProvisionResponse, RegisterSerialRequest, RegisterSerialResponse, UserCreateRequest, UserUpdateRequest
 from .security import SESSION_COOKIE_NAME, authenticate_admin, create_admin_session, hash_secret, new_token, require_admin, require_agent_token, require_portal_token, verify_secret, verify_admin_session
 from .software import router as software_router, stripped_router as stripped_software_router, software_jobs_snapshot
-from .device_enrollment import router as device_enrollment_router
+from .device_enrollment import router as device_enrollment_router, stripped_router as stripped_device_enrollment_router
 from .device_metadata import router as device_metadata_router
 from .production import router as production_router, observe_heartbeat
 from .zerotier import authorize_member
@@ -39,6 +39,7 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_crede
 app.include_router(software_router)
 app.include_router(stripped_software_router)
 app.include_router(device_enrollment_router)
+app.include_router(stripped_device_enrollment_router)
 app.include_router(device_metadata_router)
 app.include_router(production_router)
 app.include_router(entra_router)

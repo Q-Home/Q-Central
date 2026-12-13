@@ -77,12 +77,11 @@ function Production() {
       <button onClick={copy}>{copied?'Gekopieerd':'Kopieer commando'}</button></section>}
     {run&&<section className="production-result"><p role="status">{states[run.status]||run.status}</p>
       {run.serial&&<><h2>Serienummer</h2><strong className="factory-serial">{run.serial}</strong>
-        <div className="factory-actions"><a target="_blank" rel="noopener noreferrer" href={run.label_url}>Print sticker</a>
-        <a href={run.assignment_url}>Klant en site toewijzen</a></div></>}</section>}
+        {run.status==='ready'?<div className="factory-actions"><a target="_blank" rel="noopener noreferrer" href={run.label_url}>Print sticker</a></div>:<p>De sticker wordt beschikbaar zodra de volledige installatie is afgerond.</p>}</>}</section>}
     <section><h2>Recente productie</h2><button className="ghost" onClick={()=>refresh().catch(failure=>setError(failure.message))}>Vernieuwen</button>
       <table><thead><tr><th>Serienummer</th><th>Status</th><th>Etiket</th></tr></thead><tbody>
       {rows.map(row=><tr key={row.id}><td>{row.serial||'Nog niet geregistreerd'}</td><td>{states[row.status]||row.status}</td>
-        <td>{row.label_url&&<a target="_blank" rel="noopener noreferrer" href={row.label_url}>Print sticker</a>}</td></tr>)}</tbody></table>
+        <td>{row.status==='ready'&&row.label_url&&<a target="_blank" rel="noopener noreferrer" href={row.label_url}>Print sticker</a>}</td></tr>)}</tbody></table>
       {!rows.length&&<p>Nog geen productie gestart.</p>}</section>
   </main>;
 }
