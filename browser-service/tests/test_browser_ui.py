@@ -311,12 +311,10 @@ class BrowserUITests(unittest.TestCase):
         self.assertEqual(self.page.locator(".enroll-fab,.device-tools-fab,.enroll-backdrop").count(),0)
         self.assertEqual(self.errors,[])
 
-    def test_logout_removes_actions_and_open_device_management_dialog(self):
+    def test_logout_removes_device_management_actions(self):
         self.page.goto(self.base)
         self.page.get_by_role("button",name="+ Productie",exact=True).wait_for()
-        self.page.get_by_role("button",name="Delete Device",exact=True).click()
-        self.page.locator(".enroll-backdrop").wait_for()
-        self.page.get_by_role("button",name="Logout",exact=True).click(force=True)
+        self.page.get_by_role("button",name="Logout",exact=True).click()
         self.page.get_by_role("button",name="Aanmelden met Microsoft",exact=True).wait_for()
         self.assertEqual(self.page.locator(".enroll-fab,.device-tools-fab,.enroll-backdrop").count(),0)
         self.assertEqual(self.errors,[])
@@ -324,10 +322,12 @@ class BrowserUITests(unittest.TestCase):
     def test_expired_session_hides_device_actions_after_refresh(self):
         self.page.goto(self.base)
         self.page.get_by_role("button",name="+ Productie",exact=True).wait_for()
+        self.page.get_by_role("button",name="Delete Device",exact=True).click()
+        self.page.locator(".enroll-backdrop").wait_for()
         self.context.route("**/api/devices",lambda route:route.fulfill(status=401,json={"detail":"Expired"}))
-        self.page.get_by_role("button",name="Auto refresh:",exact=False).click()
+        self.page.get_by_role("button",name="Auto refresh:",exact=False).dispatch_event("click")
         self.page.get_by_role("button",name="Aanmelden met Microsoft",exact=True).wait_for()
-        self.assertEqual(self.page.locator(".enroll-fab,.device-tools-fab").count(),0)
+        self.assertEqual(self.page.locator(".enroll-fab,.device-tools-fab,.enroll-backdrop").count(),0)
         self.assertEqual(self.errors,[])
 
     def test_readonly_account_has_no_production_or_delete_actions(self):
