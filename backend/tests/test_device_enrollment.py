@@ -45,6 +45,7 @@ class EnrollmentInstallerTests(unittest.TestCase):
         self.assertIn('RestartSec=60',script)
         self.assertLess(script.index('loxberry.py --prepare'),script.index('--once --provision'))
         self.assertGreater(script.index('systemctl restart qbox-loxberry-provision.service'),script.index('--once --provision'))
+        self.assertLess(script.index('systemctl enable qbox-agent.service qbox-loxberry-provision.service'),script.index('--once --provision'))
 
     def test_installer_has_valid_bash_syntax(self):
         bash = shutil.which('bash')

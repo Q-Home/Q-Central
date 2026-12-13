@@ -185,12 +185,12 @@ User=root
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
+systemctl enable qbox-agent.service qbox-loxberry-provision.service
 rm -f /etc/qbox-agent/agent-token
 cd /opt/qbox-agent
 /opt/qbox-agent/venv/bin/python -m qbox_agent --once --provision
 systemctl enable --now qbox-agent.service
 systemctl restart qbox-agent.service
-systemctl enable qbox-loxberry-provision.service
 if ! systemctl restart qbox-loxberry-provision.service; then
   echo "LoxBerry password provisioning is pending and will retry automatically."
 fi
