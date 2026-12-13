@@ -1,0 +1,19 @@
+.factory-page,.factory-label-page{max-width:1000px;margin:32px auto;padding:24px;color:var(--ink);background:var(--panel);border-radius:16px}
+.factory-page header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
+.factory-page h1{margin-top:0}.factory-page section{margin-top:24px;border-top:1px solid var(--line);padding-top:16px}
+.factory-page button,.label-controls button{border:0;border-radius:8px;padding:12px 16px;background:var(--blue);color:white;font-weight:700}
+.factory-page button:disabled,.label-controls button:disabled{opacity:.5}.factory-page label{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.factory-page input{padding:10px;border:1px solid var(--line);border-radius:8px}
+.factory-page fieldset{border:0;padding:0;max-width:480px}.factory-auth{max-width:520px}
+.production-command{display:block;width:100%;min-height:110px;margin-bottom:12px;box-sizing:border-box;font:13px monospace;padding:12px}
+.factory-serial{display:block;font:700 26px ui-monospace,monospace;margin:12px 0;overflow-wrap:anywhere}
+.factory-actions{display:flex;gap:20px;flex-wrap:wrap;margin-top:12px}
+.factory-page [role=alert]{color:#b91c1c}.factory-success{background:#e8f7ed;color:#14532d;padding:16px;border-radius:8px}
+.box-label{box-sizing:border-box;width:62mm;height:40mm;padding:3mm;border:1px solid #ccc;color:#000;background:white;font-family:Arial,sans-serif;overflow:hidden}
+.label-serial{display:block;font:700 12pt monospace;margin:0 0 1mm;white-space:nowrap}
+.label-body{display:flex;align-items:center;gap:3mm;font-size:9pt}.label-body img{width:25mm;height:25mm}
+.label-body p{margin:2mm 0;font-size:8pt}.label-body small{font-size:7pt}.label-controls a{margin-left:16px}.label-link{display:block;margin:20px 0}
+@media print{@page{size:62mm 40mm;margin:0}html,body{width:62mm!important;height:40mm!important;margin:0!important;padding:0!important;background:white!important}
+.factory-label-page{margin:0!important;padding:0!important;border-radius:0!important;width:62mm;max-width:none}
+.label-controls{display:none!important}.box-label{border:0;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+body>*:not(#root){display:none!important}}

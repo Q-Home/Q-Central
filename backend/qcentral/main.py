@@ -17,6 +17,7 @@ from .security import SESSION_COOKIE_NAME, authenticate_admin, create_admin_sess
 from .software import router as software_router, stripped_router as stripped_software_router, software_jobs_snapshot
 from .device_enrollment import router as device_enrollment_router
 from .device_metadata import router as device_metadata_router
+from .production import router as production_router
 from .zerotier import authorize_member
 from .entra import router as entra_router
 from .terminal import router as terminal_router
@@ -39,6 +40,7 @@ app.include_router(software_router)
 app.include_router(stripped_software_router)
 app.include_router(device_enrollment_router)
 app.include_router(device_metadata_router)
+app.include_router(production_router)
 app.include_router(entra_router)
 app.include_router(terminal_router)
 app.include_router(ssh_recordings_router)

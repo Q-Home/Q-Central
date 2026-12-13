@@ -1,7 +1,4 @@
-import { commandFor } from './enrollment-command.mjs';
-
 const API = '/api';
-const ZEROTIER_NETWORK = '9445e68adada0b99';
 
 function ensureStyles(){
   if(document.getElementById('qcentral-enroll-style')) return;
@@ -25,24 +22,7 @@ async function api(path,options={}){
 
 
 function openWizard(){
-  ensureStyles();
-  const backdrop=document.createElement('div');
-  backdrop.className='enroll-backdrop';
-  backdrop.innerHTML=`<div class="enroll-modal"><h2>Add Device</h2><p>Maak een Q-Box enrollment aan en genereer een install command met ZeroTier network ${ZEROTIER_NETWORK}.</p><div class="enroll-grid"><label>Serial<input id="enroll-serial" placeholder="QBX-..." /></label><label>Naam<input id="enroll-name" placeholder="Q-Box naam" /></label><label>Klant<input id="enroll-customer" /></label><label>Site<input id="enroll-site" /></label><label>Model<input id="enroll-model" placeholder="NanoPi R5C / Raspberry Pi 5" /></label><label>Q-Central URL<input id="enroll-central" /></label></div><div class="enroll-actions"><button class="enroll-secondary" id="enroll-close">Sluit</button><button class="enroll-primary" id="enroll-create">Maak enrollment</button></div><div id="enroll-output"></div></div>`;
-  document.body.appendChild(backdrop);
-  backdrop.querySelector('#enroll-central').value=window.location.origin;
-  backdrop.querySelector('#enroll-close').onclick=()=>backdrop.remove();
-  backdrop.querySelector('#enroll-create').onclick=async()=>{
-    const out=backdrop.querySelector('#enroll-output');
-    out.innerHTML='Bezig...';
-    try{
-      const body={serial:backdrop.querySelector('#enroll-serial').value.trim(),name:backdrop.querySelector('#enroll-name').value.trim(),customer:backdrop.querySelector('#enroll-customer').value.trim(),site:backdrop.querySelector('#enroll-site').value.trim(),model:backdrop.querySelector('#enroll-model').value.trim()};
-      const created=await api('/serials',{method:'POST',body:JSON.stringify(body)});
-      const cmd=commandFor({central:backdrop.querySelector('#enroll-central').value.replace(/\/$/,''),serial:created.serial,claim:created.claim_token});
-      out.innerHTML='<div class="enroll-command"></div><div class="enroll-note">Kopieer dit commando naar een root shell op de Q-Box. De hostname wordt QBX- met het ethernet-MAC-adres. Op Pi 5 wordt automatisch starten bij terugkerende voeding ingesteld; herstart na installatie om dit toe te passen. Root wachtwoord wordt niet opgeslagen in Q-Central.</div>';
-      out.querySelector('.enroll-command').textContent=cmd;
-    }catch(e){out.innerHTML='<div class="enroll-error">'+String(e.message||e)+'</div>';}
-  };
+  window.open('/production','_blank','noopener,noreferrer');
 }
 
 async function openDeleteWizard(){
@@ -60,7 +40,9 @@ async function openDeleteWizard(){
     devices.forEach(d=>{
       const row=document.createElement('div');
       row.className='delete-row';
-      row.innerHTML=`<div><strong>${d.name||d.serial}</strong><small>${d.serial} · ${d.status||'-'} · ${d.ip_address||'-'}</small></div><button class="enroll-danger">Delete</button>`;
+      row.innerHTML='<div><strong></strong><small></small></div><button class="enroll-danger">Delete</button>';
+      row.querySelector('strong').textContent=d.name||d.serial;
+      row.querySelector('small').textContent=d.serial+' · '+(d.status||'-')+' · '+(d.ip_address||'-');
       row.querySelector('button').onclick=async()=>{
         if(!confirm(`Device ${d.serial} definitief verwijderen?`)) return;
         try{
@@ -71,7 +53,7 @@ async function openDeleteWizard(){
       };
       list.appendChild(row);
     });
-  }catch(e){list.innerHTML='<div class="enroll-error">'+String(e.message||e)+'</div>';}
+  }catch(e){list.textContent=String(e.message||e);}
 }
 
 function addButton(){
@@ -79,7 +61,7 @@ function addButton(){
   ensureStyles();
   const add=document.createElement('button');
   add.className='enroll-fab';
-  add.textContent='+ Add Device';
+  add.textContent='+ Productie';
   add.onclick=openWizard;
   document.body.appendChild(add);
   const del=document.createElement('button');
@@ -89,4 +71,11 @@ function addButton(){
   document.body.appendChild(del);
 }
 
-window.addEventListener('load',()=>{if(!['/terminal','/loxberry','/ssh-recordings'].includes(window.location.pathname))setTimeout(addButton,800);});
+window.addEventListener('qcentral-session-changed',event=>{
+  const allowed=['admin','superadmin'].includes(event.detail?.role);
+  if(!allowed){
+    document.querySelectorAll('.enroll-fab,.device-tools-fab').forEach(button=>button.remove());
+    return;
+  }
+  if(!['/terminal','/loxberry','/ssh-recordings','/production','/assign','/labels'].includes(location.pathname))addButton();
+});

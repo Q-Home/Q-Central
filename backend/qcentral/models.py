@@ -122,3 +122,15 @@ class DeviceLoxBerryProvisioning(SQLModel, table=True):
     status: str = "pending"
     created_at: datetime = Field(default_factory=now_utc)
     applied_at: datetime | None = None
+
+
+class ProductionRun(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    ticket_digest: str = Field(index=True,unique=True)
+    expires_at: float
+    actor: str
+    created_at: datetime = Field(default_factory=now_utc)
+    serial: str | None = Field(default=None,index=True)
+    claim_ciphertext: str | None = None
+    status: str = "waiting"
+    finished_at: datetime | None = None
