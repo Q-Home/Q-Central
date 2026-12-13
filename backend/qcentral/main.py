@@ -17,6 +17,8 @@ from .security import SESSION_COOKIE_NAME, authenticate_admin, create_admin_sess
 from .software import router as software_router, stripped_router as stripped_software_router, software_jobs_snapshot
 from .device_enrollment import router as device_enrollment_router, stripped_router as stripped_device_enrollment_router
 from .device_metadata import router as device_metadata_router
+from .locations import router as locations_router, validate_assignment, editor
+from .location_data import clean_suggestion
 from .production import router as production_router, observe_heartbeat
 from .zerotier import authorize_member
 from .entra import router as entra_router
@@ -41,6 +43,7 @@ app.include_router(stripped_software_router)
 app.include_router(device_enrollment_router)
 app.include_router(stripped_device_enrollment_router)
 app.include_router(device_metadata_router)
+app.include_router(locations_router)
 app.include_router(production_router)
 app.include_router(entra_router)
 app.include_router(terminal_router)
@@ -139,7 +142,7 @@ def normalized_device_status(device: Device) -> str:
 def device_payload(device: Device, session: Session) -> dict:
     metrics, apps = latest_device_heartbeat(session, device.serial)
     last_seen = as_utc_naive(device.last_seen)
-    return {"serial": device.serial, "name": device.name, "customer": device.customer, "site": device.site, "model": device.model, "status": normalized_device_status(device), "authorized": device.authorized, "firmware": device.firmware, "target_firmware": device.target_firmware, "agent_version": metrics.get("agent_version"), "hostname": metrics.get("hostname"), "ip_address": device.ip_address, "zerotier_node_id": device.zerotier_node_id, "zerotier_network_id": device.zerotier_network_id, "last_seen": last_seen.isoformat() if last_seen else None, "apps": apps, "metrics": metrics, "cpu_percent": metrics.get("cpu_percent"), "mem_percent": metrics.get("mem_percent"), "disk_percent": metrics.get("disk_percent")}
+    return {"serial": device.serial, "name": device.name, "customer": device.customer, "site": device.site, "model": device.model, "status": normalized_device_status(device), "authorized": device.authorized, "firmware": device.firmware, "target_firmware": device.target_firmware, "agent_version": metrics.get("agent_version"), "hostname": metrics.get("hostname"), "ip_address": device.ip_address, "zerotier_node_id": device.zerotier_node_id, "zerotier_network_id": device.zerotier_network_id, "last_seen": last_seen.isoformat() if last_seen else None, "apps": apps, "metrics": metrics, "location_suggestion": clean_suggestion(metrics.get("location_suggestion")), "cpu_percent": metrics.get("cpu_percent"), "mem_percent": metrics.get("mem_percent"), "disk_percent": metrics.get("disk_percent")}
 
 
 portal_device_payload = device_payload
@@ -342,6 +345,8 @@ def monitoring_overview(session: Session = Depends(get_session), actor: str = De
 @app.post("/serials", response_model=RegisterSerialResponse, tags=["Devices"])
 @limiter.limit("30/minute")
 def register_serial(request: Request, body: RegisterSerialRequest, session: Session = Depends(get_session), actor: str = Depends(require_admin)):
+    editor(session, actor, registry=True)
+    body.customer, body.site = validate_assignment(session, body.customer, body.site)
     existing = session.get(Device, body.serial)
     if existing:
         raise HTTPException(status_code=409, detail="serial already exists")

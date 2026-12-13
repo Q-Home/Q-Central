@@ -12,6 +12,7 @@ import psutil
 import requests
 
 from .ssh_access import sync_access
+from .location import location_suggestion
 
 CONFIG = Path('/etc/qbox-agent/config.json')
 TOKEN = Path('/etc/qbox-agent/agent-token')
@@ -332,6 +333,7 @@ def metrics():
     loxberry = loxberry_info()
     board = board_info()
     return {
+        'location_suggestion': location_suggestion(cfg.get('location_lookup_enabled', True)),
         'hostname': socket.gethostname(),
         'fqdn': socket.getfqdn(),
         'platform': platform.platform(),

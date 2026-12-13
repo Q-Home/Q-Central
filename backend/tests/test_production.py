@@ -26,7 +26,14 @@ class ProductionTests(unittest.TestCase):
         self.settings=get_settings().model_copy(update={"external_url":"https://central.example.test"})
         settings_patch=patch.object(api,"get_settings",lambda:self.settings)
         settings_patch.start();self.addCleanup(settings_patch.stop)
+        from qcentral.locations import seed_customers, site_key
+        from qcentral.models import Customer, Site
         with Session(self.engine) as session:
+            seed_customers(session)
+            session.add(Customer(name="Customer A",name_key="customer a"))
+            session.add(Site(id="gent",customer="Customer A",name="Gent",
+                registry_key=site_key("Customer A","Gent"),address="Teststraat 1, Gent, België",
+                latitude=51.05,longitude=3.72))
             session.add(User(username="admin",credential_hash="unused",role=UserRole.admin))
             session.commit()
         app=FastAPI();app.include_router(api.router);app.include_router(device_metadata.router)
@@ -58,7 +65,7 @@ class ProductionTests(unittest.TestCase):
         self.assertEqual(self.register(ticket,"QBX-001122334466").status_code,409)
         with Session(self.engine) as session:
             device=session.get(self.Device,self.serial)
-            self.assertEqual((device.name,device.customer,device.site),(self.serial,"NEW","NEW"))
+            self.assertEqual((device.name,device.customer,device.site),(self.serial,"NEW",None))
             row=session.get(self.Run,run["id"])
             self.assertNotIn(ticket,row.ticket_digest)
             self.assertNotIn(first.json()["claim_token"],row.claim_ciphertext)
@@ -121,7 +128,7 @@ class ProductionTests(unittest.TestCase):
             session.add(device)
             self.api.observe_heartbeat(session,self.serial)
             session.commit()
-        body={"customer":"Customer A","site":"Gent","expected_customer":"NEW","expected_site":"NEW"}
+        body={"customer":"Customer A","site":"Gent","expected_customer":"NEW","expected_site":None}
         self.assertEqual(self.client.post(path,json={**body,"customer":"NEW"}).status_code,422)
         self.assertEqual(self.client.post(path,json=body).status_code,200)
         self.assertEqual(self.client.post(path,json={**body,"customer":"Customer B"}).status_code,409)

@@ -9,6 +9,8 @@ from sqlmodel import Session, select
 from .db import get_session
 from .models import AuditLog, Device, User, UserRole
 from .security import require_admin
+from .locations import editor, validate_assignment
+from .location_data import clean_suggestion
 
 router=APIRouter(tags=["Devices"])
 
@@ -52,10 +54,16 @@ def administrator(session,actor):
 
 
 def apply_metadata(session,actor,serial,body,event="device_metadata_updated"):
-    administrator(session,actor)
+    editor(session,actor)
     device=session.exec(select(Device).where(Device.serial==serial).with_for_update()).first()
     if not device:
         raise HTTPException(404,"Toestel niet gevonden.")
+    if {"customer","site"} & body.model_fields_set:
+        customer = body.customer if "customer" in body.model_fields_set else device.customer
+        site = body.site if "site" in body.model_fields_set else device.site
+        customer, site = validate_assignment(session, customer, site)
+        # Store the pair together, including clearing a legacy NEW site.
+        body = DeviceMetadataUpdate(**{**body.model_dump(exclude_unset=True), "customer":customer, "site":site})
     changes={}
     for field in sorted(body.model_fields_set):
         value=getattr(body,field)
@@ -80,7 +88,7 @@ def apply_metadata(session,actor,serial,body,event="device_metadata_updated"):
 @router.get("/api/devices/{serial}/metadata",response_model=DeviceMetadataResponse)
 @router.get("/devices/{serial}/metadata",response_model=DeviceMetadataResponse)
 def read_metadata(serial:str,actor=Depends(require_admin),session:Session=Depends(get_session)):
-    administrator(session,actor)
+    editor(session,actor)
     device=session.get(Device,serial)
     if not device:
         raise HTTPException(404,"Toestel niet gevonden.")
@@ -89,3 +97,21 @@ def read_metadata(serial:str,actor=Depends(require_admin),session:Session=Depend
         updated=updated.replace(tzinfo=timezone.utc)
     return DeviceMetadataResponse(serial=device.serial,name=device.name,customer=device.customer,
         site=device.site,updated_at=updated)
+
+
+@router.get("/api/devices/{serial}/location-suggestion")
+@router.get("/devices/{serial}/location-suggestion")
+def location_suggestion(serial: str, actor=Depends(require_admin), session: Session=Depends(get_session)):
+    editor(session, actor)
+    if not session.get(Device, serial):
+        raise HTTPException(404, "Toestel niet gevonden.")
+    heartbeat = session.exec(select(AuditLog).where(
+        AuditLog.serial == serial, AuditLog.event == "heartbeat").order_by(
+        AuditLog.created_at.desc(), AuditLog.id.desc()).limit(1)).first()
+    try:
+        detail = json.loads(heartbeat.detail) if heartbeat else {}
+        metrics = detail.get("metrics") or {}
+        suggestion = clean_suggestion(metrics.get("location_suggestion"))
+    except (ValueError, TypeError, AttributeError):
+        suggestion = None
+    return {"suggestion": suggestion}

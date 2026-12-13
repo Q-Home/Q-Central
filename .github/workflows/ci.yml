@@ -41,3 +41,8 @@ jobs:
           node-version: '22'
       - run: cd frontend && npm install && npm run build
       - run: node --test frontend/tests/*.test.mjs
+
+      - name: Install browser for location workflow checks
+        run: cd frontend && npx playwright install --with-deps chromium
+      - name: Exercise customer, site and device forms in Chromium
+        run: cd frontend && npx playwright test

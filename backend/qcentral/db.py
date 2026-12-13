@@ -11,6 +11,9 @@ else:
 
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
+    from .locations import seed_customers
+    with Session(engine) as session:
+        seed_customers(session)
 
 
 def get_session():
