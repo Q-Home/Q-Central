@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 
 from .config import get_settings
 from .db import get_session
-from .models import AuditLog, Device, DeviceSSHHost, Job
+from .models import AuditLog, Device, DeviceSSHHost, DeviceBrowserSecret, Job
 from .schemas import RegisterSerialRequest, RegisterSerialResponse
 from .security import hash_secret, new_token, require_admin
 from .software import _agent_releases
@@ -31,6 +31,9 @@ def _delete_device(serial: str, session: Session, actor: str):
     ssh_host = session.get(DeviceSSHHost, serial)
     if ssh_host:
         session.delete(ssh_host)
+    browser_secret = session.get(DeviceBrowserSecret,serial)
+    if browser_secret:
+        session.delete(browser_secret)
     session.delete(device)
     session.commit()
     return {'ok': True, 'serial': serial, 'deleted_jobs': len(jobs), 'deleted_logs': len(old_logs)}

@@ -62,8 +62,10 @@ def health():
 
 
 class RemoteBrowser:
-    def __init__(self, browser, websocket, target):
+    def __init__(self, browser, websocket, target, credentials=None):
         self.browser, self.websocket, self.target = browser, websocket, target
+        self.credentials = credentials
+        self.auth_needed = False
         self.context, self.page = None, None
         self.width, self.height = 1280, 800
         self.dialog, self.chooser = None, None
@@ -95,13 +97,26 @@ class RemoteBrowser:
         if self.context:
             await self.context.close()
         self.dialog, self.chooser = None, None
+        self.auth_needed = False
+        if credentials is not None:
+            self.credentials = credentials
+        http_credentials = None
+        if self.credentials is not None:
+            username, password = self.credentials.get("username"), self.credentials.get("password")
+            if not isinstance(username,str) or not isinstance(password,str) or not 1 <= len(username) <= 256 or not 1 <= len(password) <= 2048:
+                raise ValueError("Invalid browser credentials")
+            # Scope Basic/Digest credentials to this enrolled device only.
+            parsed = urlsplit(self.target)
+            http_credentials = {"username":username,"password":password,"origin":parsed.scheme+"://"+parsed.netloc}
         self.context = await self.browser.new_context(
             viewport={"width": self.width, "height": self.height},
             ignore_https_errors=True, service_workers="block", accept_downloads=True,
-            http_credentials=credentials)
+            http_credentials=http_credentials)
         await self.context.route("**/*", self.route)
         await self.context.route_web_socket("**/*", self.socket_route)
         self.page = await self.context.new_page()
+        self.page.on("response", lambda response: self.task(self.authentication_response(response)))
+        self.page.on("requestfailed", lambda request: self.task(self.authentication_failure(request)))
         self.page.on("dialog", lambda dialog: self.task(self.show_dialog(dialog)))
         self.page.on("filechooser", lambda chooser: self.task(self.show_upload(chooser)))
         self.page.on("download", lambda download: self.task(self.download(download)))
@@ -119,18 +134,38 @@ class RemoteBrowser:
             with contextlib.suppress(BrowserError):
                 await page.close()
 
+    async def require_auth(self):
+        if not self.auth_needed:
+            self.auth_needed = True
+            await self.send(type="auth_required")
+
+    async def authentication_response(self, response):
+        if response.status == 401 and allowed_url(response.url,self.target):
+            await self.require_auth()
+
+    async def authentication_failure(self, request):
+        if allowed_url(request.url,self.target) and "ERR_INVALID_AUTH_CREDENTIALS" in (request.failure or ""):
+            await self.require_auth()
+
+    async def navigation_done(self, response):
+        if response and response.status == 401:
+            await self.require_auth()
+        elif not self.auth_needed:
+            await self.send(type="ready")
+
+    async def navigation_error(self, exc):
+        if "ERR_INVALID_AUTH_CREDENTIALS" in str(exc):
+            await self.require_auth()
+        else:
+            await self.send(type="error", message="De HTTPS-interface van dit toestel is niet bereikbaar.")
+
     async def navigate(self, url):
+        self.auth_needed = False
         try:
             response = await self.page.goto(url, wait_until="domcontentloaded", timeout=20000)
-            if response and response.status == 401:
-                await self.send(type="auth_required")
-            else:
-                await self.send(type="ready")
+            await self.navigation_done(response)
         except BrowserError as exc:
-            if "ERR_INVALID_AUTH_CREDENTIALS" in str(exc):
-                await self.send(type="auth_required")
-            else:
-                await self.send(type="error", message="De HTTPS-interface van dit toestel is niet bereikbaar.")
+            await self.navigation_error(exc)
 
     async def show_dialog(self, dialog):
         self.dialog = dialog
@@ -206,12 +241,12 @@ class RemoteBrowser:
         elif kind in ("back", "reload"):
             try:
                 if kind == "back":
-                    await self.page.go_back(wait_until="domcontentloaded", timeout=15000)
+                    response = await self.page.go_back(wait_until="domcontentloaded", timeout=15000)
                 else:
-                    await self.page.reload(wait_until="domcontentloaded", timeout=15000)
-                await self.send(type="ready")
-            except BrowserError:
-                await self.send(type="error", message="De pagina kon niet worden geladen.")
+                    response = await self.page.reload(wait_until="domcontentloaded", timeout=15000)
+                await self.navigation_done(response)
+            except BrowserError as exc:
+                await self.navigation_error(exc)
         elif kind == "dialog_result":
             if self.dialog:
                 dialog, self.dialog = self.dialog, None
@@ -247,8 +282,8 @@ class RemoteBrowser:
                 value = await queue.get()
                 try:
                     await self.command(value)
-                except BrowserError:
-                    await self.send(type="error", message="Deze browseractie kon niet worden uitgevoerd.")
+                except BrowserError as exc:
+                    await self.navigation_error(exc)
 
         async def incoming():
             while True:
@@ -296,7 +331,9 @@ async def session(websocket: WebSocket):
                 os.getenv("API_INTERNAL_URL", "http://api:8080") + "/internal/loxberry/resolve",
                 json={"token": authorization[7:]})
             response.raise_for_status()
-            target = valid_target(response.json()["url"])
+            payload = response.json()
+            target = valid_target(payload["url"])
+            credentials = payload.get("credentials")
     except (httpx.HTTPError, ValueError, KeyError):
         await websocket.close(code=1008)
         return
@@ -305,7 +342,7 @@ async def session(websocket: WebSocket):
         return
     app.state.active += 1
     await websocket.accept()
-    renderer = RemoteBrowser(app.state.browser, websocket, target)
+    renderer = RemoteBrowser(app.state.browser, websocket, target, credentials)
     try:
         await renderer.run()
     except WebSocketDisconnect:

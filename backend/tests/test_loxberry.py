@@ -24,11 +24,14 @@ class LoxBerryTests(unittest.TestCase):
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread":False}, poolclass=StaticPool)
         SQLModel.metadata.create_all(self.engine)
         self.addCleanup(self.engine.dispose)
-        settings = get_settings().model_copy(update={"external_url":"https://central.example.test"})
-        for name, value in (("engine",self.engine),("get_settings",lambda:settings)):
+        self.settings = get_settings().model_copy(update={"external_url":"https://central.example.test"})
+        for name, value in (("engine",self.engine),("get_settings",lambda:self.settings)):
             patcher = patch.object(loxberry,name,value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        secrets_patch = patch.object(loxberry.loxberry_secrets,"get_settings",lambda:self.settings)
+        secrets_patch.start()
+        self.addCleanup(secrets_patch.stop)
         app = FastAPI()
         app.include_router(loxberry.router)
         def db():
@@ -91,7 +94,8 @@ class LoxBerryTests(unittest.TestCase):
         self.client.cookies.clear()
         response = self.client.post("/internal/loxberry/resolve",json={"token":token})
         self.assertEqual(response.status_code,200)
-        self.assertEqual(response.json(),{"serial":"QBX-one","url":"https://10.147.17.44/"})
+        self.assertEqual(response.json(),{"serial":"QBX-one","url":"https://10.147.17.44/","credentials":{"username":"loxberry","password":"loxberry"}})
+        self.assertEqual(response.headers["cache-control"],"no-store")
         self.assertEqual(self.client.post("/internal/loxberry/resolve",json={"token":token}).status_code,401)
         self.assertEqual(self.client.post("/internal/loxberry/resolve",json={"token":"x"*43}).status_code,401)
 
@@ -176,3 +180,77 @@ class LoxBerryTests(unittest.TestCase):
                 self.assertEqual(ws.receive_json()["type"],"error")
                 with self.assertRaises(WebSocketDisconnect):
                     ws.receive_json()
+
+    def save_secret(self,serial="QBX-one",password="private-one",username="webadmin"):
+        return self.client.put("/api/devices/"+serial+"/loxberry/credentials",json={"username":username,"password":password})
+
+    def test_device_secrets_are_encrypted_separate_and_never_returned_to_ui(self):
+        from qcentral.models import DeviceBrowserSecret,AuditLog
+        from sqlmodel import select
+        for serial,password in (("QBX-one","private-one"),("QBX-two","private-two")):
+            response = self.save_secret(serial,password)
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json(),{"configured":True,"source":"secret"})
+        with Session(self.engine) as session:
+            one,two = [session.get(DeviceBrowserSecret,serial) for serial in ("QBX-one","QBX-two")]
+            for row in (one,two):
+                self.assertNotIn("private-",row.ciphertext)
+                self.assertNotIn("webadmin",row.ciphertext)
+            self.assertNotEqual(one.ciphertext,two.ciphertext)
+            self.assertEqual(one.updated_by,"admin")
+            logs=session.exec(select(AuditLog).where(AuditLog.event=="loxberry_secret_saved")).all()
+            self.assertEqual(len(logs),2)
+            self.assertTrue(all(log.detail is None for log in logs))
+        for serial,password in (("QBX-one","private-one"),("QBX-two","private-two")):
+            info=self.client.get("/api/devices/"+serial+"/loxberry")
+            self.assertEqual(info.json()["authentication"],{"configured":True,"source":"secret"})
+            self.assertNotIn(password,info.text)
+            token=self.module.issue_ticket(serial,"admin","10.147.17.44" if serial=="QBX-one" else "10.147.17.45")
+            response=self.client.post("/internal/loxberry/resolve",json={"token":token})
+            self.assertEqual(response.json()["credentials"],{"username":"webadmin","password":password})
+            self.assertEqual(self.client.post("/internal/loxberry/resolve",json={"token":token}).status_code,401)
+
+    def test_secret_replace_remove_and_offline_management(self):
+        self.save_secret()
+        with Session(self.engine) as session:
+            device=session.get(self.Device,"QBX-one")
+            device.last_seen=datetime.now(timezone.utc)-timedelta(days=1)
+            session.add(device);session.commit()
+        self.assertEqual(self.save_secret(password="replacement").status_code,200)
+        response=self.client.delete("/api/devices/QBX-one/loxberry/credentials")
+        self.assertEqual(response.json(),{"configured":False,"source":"default"})
+        with Session(self.engine) as session:
+            self.assertEqual(self.module.loxberry_secrets.credentials(session,"QBX-one"),{"username":"loxberry","password":"loxberry"})
+
+    def test_secret_routes_require_active_admin_and_existing_device(self):
+        self.assertEqual(self.save_secret(serial="missing").status_code,404)
+        for role in (self.Role.readonly,self.Role.installer,self.Role.support):
+            with Session(self.engine) as session:
+                user=session.get(self.User,"admin");user.role=role
+                session.add(user);session.commit()
+            self.assertEqual(self.save_secret().status_code,403)
+            self.assertEqual(self.client.delete("/api/devices/QBX-one/loxberry/credentials").status_code,403)
+        self.client.cookies.clear()
+        self.assertEqual(self.save_secret().status_code,401)
+
+    def test_corrupt_moved_or_wrong_key_secret_never_falls_back_to_defaults(self):
+        from qcentral.models import DeviceBrowserSecret
+        self.save_secret()
+        with Session(self.engine) as session:
+            row=session.get(DeviceBrowserSecret,"QBX-one")
+            original=row.ciphertext
+            session.add(DeviceBrowserSecret(serial="QBX-two",ciphertext=original))
+            session.commit()
+        token=self.module.issue_ticket("QBX-two","admin","10.147.17.45")
+        self.assertEqual(self.client.post("/internal/loxberry/resolve",json={"token":token}).status_code,409)
+        self.settings=self.settings.model_copy(update={"secret_key":"different-central-key-at-least-32-characters"})
+        token=self.module.issue_ticket("QBX-one","admin","10.147.17.44")
+        self.assertEqual(self.client.post("/internal/loxberry/resolve",json={"token":token}).status_code,409)
+
+    def test_deleting_device_removes_its_secret(self):
+        from qcentral.device_enrollment import _delete_device
+        from qcentral.models import DeviceBrowserSecret
+        self.save_secret()
+        with Session(self.engine) as session:
+            _delete_device("QBX-one",session,"admin")
+            self.assertIsNone(session.get(DeviceBrowserSecret,"QBX-one"))

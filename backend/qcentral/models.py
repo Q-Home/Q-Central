@@ -106,3 +106,10 @@ class SSHRecording(SQLModel, table=True):
     duration: float = 0
     last_digest: str = "0"*64
     reason: str | None = None
+
+
+class DeviceBrowserSecret(SQLModel, table=True):
+    serial: str = Field(primary_key=True)
+    ciphertext: str
+    updated_at: datetime = Field(default_factory=now_utc)
+    updated_by: str = ""
