@@ -1,3 +1,6 @@
+import React,{useEffect} from 'react';
+import {createPortal} from 'react-dom';
+
 const API = '/api';
 
 function ensureStyles(){
@@ -56,26 +59,15 @@ async function openDeleteWizard(){
   }catch(e){list.textContent=String(e.message||e);}
 }
 
-function addButton(){
-  if(document.querySelector('.enroll-fab')) return;
-  ensureStyles();
-  const add=document.createElement('button');
-  add.className='enroll-fab';
-  add.textContent='+ Productie';
-  add.onclick=openWizard;
-  document.body.appendChild(add);
-  const del=document.createElement('button');
-  del.className='device-tools-fab';
-  del.textContent='Delete Device';
-  del.onclick=openDeleteWizard;
-  document.body.appendChild(del);
+export function DeviceTools({user}) {
+  const allowed=['admin','superadmin'].includes(user?.role);
+  useEffect(()=>{
+    if(allowed)ensureStyles();
+    return()=>document.querySelectorAll('.enroll-backdrop').forEach(modal=>modal.remove());
+  },[allowed]);
+  if(!allowed)return null;
+  return createPortal(React.createElement(React.Fragment,null,
+    React.createElement('button',{className:'enroll-fab',onClick:openWizard},'+ Productie'),
+    React.createElement('button',{className:'device-tools-fab',onClick:openDeleteWizard},'Delete Device')
+  ),document.body);
 }
-
-window.addEventListener('qcentral-session-changed',event=>{
-  const allowed=['admin','superadmin'].includes(event.detail?.role);
-  if(!allowed){
-    document.querySelectorAll('.enroll-fab,.device-tools-fab').forEach(button=>button.remove());
-    return;
-  }
-  if(!['/terminal','/loxberry','/ssh-recordings','/production','/assign','/labels'].includes(location.pathname))addButton();
-});
