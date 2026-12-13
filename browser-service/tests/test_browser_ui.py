@@ -33,9 +33,9 @@ class BrowserUITests(unittest.TestCase):
             elif path.endswith("/events"):
                 data = {"recording":self.recording(),"events":[
                     {"seq":0,"kind":"start","offset":0,"time":"2026-12-13T08:00:00+00:00","data":{"cols":100,"rows":30}},
-                    {"seq":1,"kind":"i","offset":0.1,"time":"2026-12-13T08:00:00.1+00:00","data":base64.b64encode(b"whoami\\r").decode()},
+                    {"seq":1,"kind":"i","offset":0.1,"time":"2026-12-13T08:00:00.1+00:00","data":base64.b64encode(b"whoami\r").decode()},
                     {"seq":2,"kind":"c","offset":0.2,"time":"2026-12-13T08:00:00.2+00:00","data":{"command":"whoami","cwd":"/root"}},
-                    {"seq":3,"kind":"o","offset":0.3,"time":"2026-12-13T08:00:00.3+00:00","data":base64.b64encode(b"root\\r\\n").decode()},
+                    {"seq":3,"kind":"o","offset":0.3,"time":"2026-12-13T08:00:00.3+00:00","data":base64.b64encode(b"root\r\n").decode()},
                     {"seq":4,"kind":"end","offset":0.5,"time":"2026-12-13T08:00:00.5+00:00","data":{}}],
                     "complete":True,"next_after":4}
             elif path.endswith("/loxberry"):
@@ -106,7 +106,7 @@ class BrowserUITests(unittest.TestCase):
         self.assertIn("Admin One",self.page.locator(".recording-timeline").inner_text())
         self.page.get_by_role("button",name="Afspelen",exact=True).click()
         self.page.wait_for_timeout(800)
-        self.assertIn("0.5 / 0.5",self.page.locator(".recording-controls").inner_text())
+        self.assertIn("0.5 / 0.5",self.page.locator(".recording-detail .recording-controls").inner_text())
         self.page.get_by_role("button",name="Naar begin",exact=True).click()
         self.page.get_by_role("slider",name="Replay tijdstip").focus()
         self.page.keyboard.press("End")

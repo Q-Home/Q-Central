@@ -46,7 +46,7 @@ export default function SSHRecordingsPage() {
   useEffect(() => {list();},[]);
   async function load(row) {
     const ticket=++generation.current;
-    setPlaying(false);setSelected(row);setEvents([]);setPosition(0);setInputDisplay('');setMessage('');
+    setPlaying(false);setLoading(false);setSelected(row);setEvents([]);setPosition(0);setInputDisplay('');setMessage('');
     play.current={index:0,position:0};setTimelineLimit(1000);
     await pendingWrites.current;
     if(ticket!==generation.current)return;
