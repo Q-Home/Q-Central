@@ -39,6 +39,9 @@ test('sites page renders map and saves a physical address with an installer pin'
   await page.getByRole('button',{name:'Site aanmaken',exact:true}).first().click();
   await page.getByLabel('Sitenaam',{exact:true}).fill('Brugge');
   await page.getByLabel('Volledig fysiek adres',{exact:true}).fill('Teststraat 2, Brugge, België');
+  await page.locator('.site-form .location-map').click({position:{x:200,y:200}});
+  await expect(page.getByLabel('Breedtegraad',{exact:true})).not.toHaveValue('');
+  await expect(page.getByLabel('Lengtegraad',{exact:true})).not.toHaveValue('');
   await page.getByLabel('Breedtegraad',{exact:true}).fill('51.2');
   await page.getByLabel('Lengtegraad',{exact:true}).fill('3.2');
   await page.getByRole('button',{name:'Site opslaan',exact:true}).click();

@@ -125,7 +125,7 @@ def create_customer(body: CustomerInput, actor=Depends(require_admin), session: 
     return {"name": row.name}
 
 
-@router.patch("/api/customers/{name}")
+@router.patch("/api/customers/{name:path}")
 @router.patch("/customers/{name}")
 def update_customer(name: str, body: CustomerInput, actor=Depends(require_admin), session: Session=Depends(get_session)):
     editor(session, actor, registry=True)
@@ -136,7 +136,7 @@ def update_customer(name: str, body: CustomerInput, actor=Depends(require_admin)
         raise HTTPException(422, "De standaardklanten behouden hun naam.")
     if name == body.name:
         return {"name": name}
-    if session.get(Customer, body.name):
+    if session.exec(select(Customer).where(Customer.name_key == key(body.name), Customer.name != name)).first():
         raise HTTPException(409, "Deze naam bestaat al.")
     # Names are the existing portal API contract; update all references atomically.
     row.name, row.name_key = body.name, key(body.name)
@@ -172,7 +172,7 @@ def delete_customer(name: str, actor=Depends(require_admin), session: Session=De
 @router.post("/sites")
 def create_site(body: SiteInput, actor=Depends(require_admin), session: Session=Depends(get_session)):
     editor(session, actor)
-    if body.customer == "NEW" or not session.get(Customer, body.customer):
+    if key(body.name) == "new" or body.customer == "NEW" or not session.get(Customer, body.customer):
         raise HTTPException(422, "Kies een bestaande klant. NEW heeft geen fysieke sites.")
     row = Site(id=str(uuid4()), **body.model_dump(), registry_key=site_key(body.customer, body.name))
     session.add(row)
@@ -189,6 +189,8 @@ def update_site(identifier: str, body: SiteInput, actor=Depends(require_admin), 
     row = session.get(Site, identifier)
     if not row:
         raise HTTPException(404, "Site niet gevonden.")
+    if key(body.name) == "new":
+        raise HTTPException(422, "NEW is gereserveerd voor nog niet toegewezen devices.")
     if body.customer != row.customer:
         raise HTTPException(422, "Een site blijft bij dezelfde klant. Maak een nieuwe site voor een andere klant.")
     before = site_payload(row)

@@ -56,6 +56,8 @@ class LocationTests(unittest.TestCase):
         self.assertEqual(self.client.delete("/api/customers/Acme").status_code,409)
         self.assertEqual(self.client.patch("/api/sites/"+row["id"],json={
             **self.site,"customer":"Acme","name":"Depot","address":"Nieuwe straat 2, Gent, België"}).status_code,200)
+        self.assertEqual(self.client.post("/api/customers",json={"name":"Other"}).status_code,200)
+        self.assertEqual(self.client.patch("/api/customers/Acme",json={"name":"other"}).status_code,409)
         self.assertEqual(self.client.patch("/api/customers/Acme",json={"name":"Acme Europe"}).status_code,200)
         with Session(self.engine) as session:
             device = session.get(self.Device,"box")
