@@ -15,7 +15,7 @@ from playwright.async_api import async_playwright
 from app import RemoteBrowser, allowed_url, valid_target, dimension
 
 HTML = b"""<!doctype html><html><body>
-<h1>LoxBerry fixture</h1>
+<h1>LoxBerry fixture</h1><a id="protected" href="/auth">Protected</a>
 <input id="name"><button id="modal" onclick="document.querySelector('#answer').textContent=confirm('Bevestigen?')">Dialog</button>
 <p id="answer"></p><input type="file" id="file" onchange="document.querySelector('#filename').textContent=this.files[0].name"><p id="filename"></p>
 <script>fetch('http://127.0.0.1:9/blocked').catch(()=>{});</script>
@@ -151,3 +151,33 @@ class RendererTests(unittest.IsolatedAsyncioTestCase):
         await self.renderer.command({"type":"upload","name":"fixture.txt","data":base64.b64encode(b"fixture").decode()})
         await clicked
         self.assertEqual(await self.renderer.page.locator("#filename").inner_text(),"fixture.txt")
+
+    async def test_saved_credentials_automatically_authenticate_fresh_context(self):
+        self.renderer.target = self.target+"auth"
+        self.renderer.credentials = {"username":"loxberry","password":"secret"}
+        await self.renderer.open()
+        self.assertEqual(await self.renderer.page.locator("h1").inner_text(),"LoxBerry fixture")
+        await self.socket.next("ready")
+        self.assertFalse(self.renderer.auth_needed)
+        # Reconnecting starts another context with the same secret.
+        await self.renderer.open()
+        self.assertEqual(await self.renderer.page.locator("h1").inner_text(),"LoxBerry fixture")
+        self.assertFalse(self.renderer.auth_needed)
+
+    async def test_http_authentication_from_a_link_surfaces_login_form(self):
+        await self.renderer.open()
+        await self.socket.next("ready")
+        with __import__("contextlib").suppress(Exception):
+            await self.renderer.page.locator("#protected").click(timeout=5000)
+        await self.socket.next("auth_required")
+        self.assertTrue(self.renderer.auth_needed)
+
+    async def test_invalid_saved_credentials_surface_login_and_can_be_replaced(self):
+        self.renderer.target = self.target+"auth"
+        self.renderer.credentials = {"username":"loxberry","password":"wrong"}
+        await self.renderer.open()
+        await self.socket.next("auth_required")
+        await self.renderer.command({"type":"credentials","username":"loxberry","password":"secret"})
+        await self.socket.next("ready")
+        self.assertFalse(self.renderer.auth_needed)
+        self.assertEqual(await self.renderer.page.locator("h1").inner_text(),"LoxBerry fixture")

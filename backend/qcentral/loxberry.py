@@ -9,11 +9,13 @@ import time
 from datetime import datetime, timezone
 
 import websockets
-from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, update
 from sqlmodel import Session
 
+from . import loxberry_secrets
+from .loxberry_secrets import BrowserCredentials
 from .config import get_settings
 from .db import engine, get_session
 from .models import AuditLog, BrowserTicket, Device, DeviceStatus, User, UserRole
@@ -51,7 +53,20 @@ def browser_device(session, serial, actor):
 @router.get("/devices/{serial}/loxberry")
 def info(serial: str, actor=Depends(require_admin), session: Session = Depends(get_session)):
     address, url = browser_device(session, serial, actor)
-    return {"serial": serial, "ip_address": address, "url": url}
+    return {"serial": serial, "ip_address": address, "url": url, "authentication":loxberry_secrets.status(session,serial)}
+
+
+@router.put("/api/devices/{serial}/loxberry/credentials")
+@router.put("/devices/{serial}/loxberry/credentials")
+def save_credentials(serial:str, body:BrowserCredentials,
+                     actor=Depends(require_admin), session:Session=Depends(get_session)):
+    return loxberry_secrets.save(session,serial,actor,body)
+
+
+@router.delete("/api/devices/{serial}/loxberry/credentials")
+@router.delete("/devices/{serial}/loxberry/credentials")
+def remove_credentials(serial:str, actor=Depends(require_admin), session:Session=Depends(get_session)):
+    return loxberry_secrets.remove(session,serial,actor)
 
 
 def issue_ticket(serial, actor, address):
@@ -71,7 +86,8 @@ class TicketRequest(BaseModel):
 
 @router.post("/internal/loxberry/resolve")
 @router.post("/api/internal/loxberry/resolve")
-def resolve(body: TicketRequest, session: Session = Depends(get_session)):
+def resolve(body: TicketRequest, response:Response, session: Session = Depends(get_session)):
+    response.headers['Cache-Control'] = 'no-store'
     digest = hashlib.sha256(body.token.encode()).hexdigest()
     ticket = session.get(BrowserTicket, digest)
     if not ticket or ticket.claimed or ticket.expires_at < time.time():
@@ -79,6 +95,7 @@ def resolve(body: TicketRequest, session: Session = Depends(get_session)):
     address, url = browser_device(session, ticket.serial, ticket.actor)
     if address != ticket.address:
         raise HTTPException(401, "Het toesteladres is gewijzigd.")
+    credentials = loxberry_secrets.credentials(session,ticket.serial)
     result = session.exec(update(BrowserTicket).where(
         BrowserTicket.digest == digest, BrowserTicket.claimed == False,
         BrowserTicket.expires_at >= time.time()).values(claimed=True))
@@ -86,7 +103,7 @@ def resolve(body: TicketRequest, session: Session = Depends(get_session)):
         session.rollback()
         raise HTTPException(401, "Browserticket is al gebruikt.")
     session.commit()
-    return {"url": url, "serial": ticket.serial}
+    return {"url": url, "serial": ticket.serial, "credentials": credentials}
 
 
 def audit(event, actor, serial):

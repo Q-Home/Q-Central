@@ -7,6 +7,7 @@ export default function LoxBerryPage() {
   const [attempt, setAttempt] = useState(0), [status, setStatus] = useState('Verbinden…');
   const [url, setUrl] = useState(''), [auth, setAuth] = useState(false), [chooseFile, setChooseFile] = useState(false);
   const [username, setUsername] = useState('loxberry'), [password, setPassword] = useState('');
+  const [remember,setRemember] = useState(true), [configured,setConfigured] = useState(false), [saving,setSaving] = useState(false);
   function send(value) {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(value));
   }
@@ -27,7 +28,7 @@ export default function LoxBerryPage() {
         if (!response.ok) throw new Error(response.status === 401 ?
           'Meld je eerst aan bij q-central.' : data.detail || 'LoxBerry is niet beschikbaar.');
         if (closed) return;
-        setUrl(data.url);
+        setUrl(data.url);setConfigured(Boolean(data.authentication?.configured));
         const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         channel = new WebSocket(protocol + '//' + location.host + '/api/devices/' + encodeURIComponent(serial) + '/loxberry/ws');
         socket.current = channel;
@@ -46,7 +47,7 @@ export default function LoxBerryPage() {
           } else if (value.type === 'ready') {
             setStatus('Verbonden'); setAuth(false); setChooseFile(false);
           } else if (value.type === 'auth_required') {
-            setAuth(true); setStatus('LoxBerry vraagt om aanmelding.');
+            setAuth(true); setStatus('LoxBerry vraagt om aanmelding. Controleer de gegevens.');
           } else if (value.type === 'error') setStatus(value.message);
           else if (value.type === 'upload_required') setChooseFile(true);
           else if (value.type === 'dialog') {
@@ -94,6 +95,33 @@ export default function LoxBerryPage() {
       send({type:'key',key:[...prefix,key].join('+')});
     }
   }
+  async function login(event) {
+    event.preventDefault();
+    if(socket.current?.readyState!==WebSocket.OPEN){setStatus('Verbind eerst opnieuw met LoxBerry.');return;}
+    setSaving(true);
+    try {
+      if(remember) {
+        const response=await fetch('/api/devices/'+encodeURIComponent(serial)+'/loxberry/credentials',{
+          method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+        const data=await response.json();
+        if(!response.ok)throw new Error(data.detail || 'Secret bewaren mislukt.');
+        setConfigured(data.configured);
+      }
+      send({type:'credentials',username,password});
+      setPassword('');setStatus('Aanmelden…');
+    } catch(error) {setStatus(error.message);}
+    finally {setSaving(false);}
+  }
+  async function forget() {
+    setSaving(true);
+    try {
+      const response=await fetch('/api/devices/'+encodeURIComponent(serial)+'/loxberry/credentials',{method:'DELETE',credentials:'include'});
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.detail || 'Secret verwijderen mislukt.');
+      setConfigured(false);setPassword('');setAttempt(value=>value+1);
+    } catch(error) {setStatus(error.message);}
+    finally {setSaving(false);}
+  }
   async function file(event) {
     const chosen = event.target.files?.[0];
     if (!chosen) return;
@@ -106,6 +134,7 @@ export default function LoxBerryPage() {
   return <main className="lox-page">
     <header className="lox-header"><div><h1>LoxBerry browser</h1><p>{serial || 'Geen toestel'} · {url}</p></div>
       <div className="lox-actions">
+        <button onClick={() => setAuth(value=>!value)}>Aanmelding</button>
         <button onClick={() => send({type:'back'})}>Terug</button>
         <button onClick={() => send({type:'home'})}>Startpagina</button>
         <button onClick={() => send({type:'reload'})}>Herladen</button>
@@ -114,12 +143,14 @@ export default function LoxBerryPage() {
       </div>
     </header>
     <p role="status">{status}</p>
-    {auth && <form className="lox-auth" onSubmit={event => {
-      event.preventDefault(); send({type:'credentials',username,password});setPassword('');setStatus('Aanmelden…');
-    }}>
-      <label>LoxBerry-gebruiker<input value={username} onChange={event => setUsername(event.target.value)} autoComplete="username"/></label>
-      <label>Wachtwoord<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password"/></label>
-      <button>Aanmelden bij LoxBerry</button>
+    <p className="lox-login-mode">{configured?'Automatisch aanmelden met het opgeslagen toestel-secret.':'Automatisch aanmelden met de standaardgegevens loxberry / loxberry.'}</p>
+    {auth && <form className="lox-auth" onSubmit={login}>
+      <label>LoxBerry-gebruiker<input required maxLength={256} value={username} onChange={event => setUsername(event.target.value)} autoComplete="username"/></label>
+      <label>Wachtwoord<input required maxLength={2048} type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password"/></label>
+      <label><input type="checkbox" checked={remember} onChange={event=>setRemember(event.target.checked)}/> Als secret bewaren voor dit toestel</label>
+      <button disabled={saving}>{saving?'Bezig…':'Aanmelden bij LoxBerry'}</button>
+      {configured&&<button type="button" disabled={saving} onClick={forget}>Opgeslagen secret verwijderen</button>}
+      <small>Per toestel versleuteld op q-central. De volgende verbinding meldt automatisch aan.</small>
     </form>}
     {chooseFile && <button onClick={() => upload.current.click()}>Bestand kiezen (max. 8 MB)</button>}
     <input hidden ref={upload} type="file" onChange={file}/>
@@ -128,6 +159,6 @@ export default function LoxBerryPage() {
       onPointerDown={event => pointer(event,'down')} onPointerUp={event => pointer(event,'up')}
       onPointerMove={event => pointer(event,'move')} onContextMenu={event => event.preventDefault()}
       onKeyDown={keyboard} onPaste={event => {event.preventDefault();send({type:'text',data:event.clipboardData.getData('text')});}}/></div>
-    <small>De webinterface blijft in dit venster. Een nieuwe verbinding begint met een nieuwe LoxBerry-sessie.</small>
+    <small>De webinterface blijft in dit venster. Een nieuwe verbinding gebruikt automatisch het toestel-secret of de standaardgegevens.</small>
   </main>;
 }

@@ -15,6 +15,7 @@ class BrowserUITests(unittest.TestCase):
         self.context = self.browser.new_context(viewport={"width":1440,"height":1000})
         self.role, self.messages, self.errors = "admin", [], []
         self.websockets=[]
+        self.secret_writes=[]
         self.device = {"serial":"QBX-fixture","name":"LoxBerry fixture","status":"online","authorized":True,
             "ip_address":"10.147.17.44","last_seen":"2026-12-13T08:00:00Z","model":"NanoPi R5C",
             "apps":[],"metrics":{}}
@@ -38,15 +39,27 @@ class BrowserUITests(unittest.TestCase):
                     {"seq":3,"kind":"o","offset":0.3,"time":"2026-12-13T08:00:00.3+00:00","data":base64.b64encode(b"root\r\n").decode()},
                     {"seq":4,"kind":"end","offset":0.5,"time":"2026-12-13T08:00:00.5+00:00","data":{}}],
                     "complete":True,"next_after":4}
+            elif path.endswith("/loxberry/credentials"):
+                if route.request.method=="PUT":
+                    self.secret_writes.append(route.request.post_data_json)
+                    data={"configured":True,"source":"secret"}
+                else:
+                    self.secret_writes.clear()
+                    data={"configured":False,"source":"default"}
             elif path.endswith("/loxberry"):
-                data = {"serial":self.device["serial"],"url":"https://10.147.17.44/","ip_address":"10.147.17.44"}
+                data = {"serial":self.device["serial"],"url":"https://10.147.17.44/","ip_address":"10.147.17.44","authentication":{"configured":bool(self.secret_writes)}}
             else:
                 data = {}
             route.fulfill(status=200,json=data)
         self.context.route("**/api/**",api)
         def socket(ws):
             ws.send(json.dumps({"type":"ready"}))
-            ws.on_message(lambda value:self.messages.append(json.loads(value)))
+            def received(value):
+                payload=json.loads(value)
+                self.messages.append(payload)
+                if payload["type"]=="credentials":
+                    ws.send(json.dumps({"type":"ready"}))
+            ws.on_message(received)
         self.context.route_web_socket("**/loxberry/ws",socket)
         self.page = self.context.new_page()
         self.page.on("pageerror",lambda error:self.errors.append(str(error)))
@@ -113,4 +126,27 @@ class BrowserUITests(unittest.TestCase):
         self.page.wait_for_timeout(100)
         self.assertEqual(self.websockets,[])
         self.assertEqual(self.page.locator(".enroll-fab,.device-tools-fab").count(),0)
+        self.assertEqual(self.errors,[])
+
+    def test_device_login_can_be_opened_without_popup_and_saved_as_secret(self):
+        self.page.goto(self.base+"/loxberry?device=QBX-fixture")
+        self.page.get_by_role("status").filter(has_text="Verbonden").wait_for()
+        self.assertIn("loxberry / loxberry",self.page.locator(".lox-login-mode").inner_text())
+        self.page.get_by_role("button",name="Aanmelding",exact=True).click()
+        self.page.get_by_label("LoxBerry-gebruiker",exact=True).fill("webadmin")
+        self.page.get_by_label("Wachtwoord",exact=True).fill("fixture-secret")
+        self.page.get_by_role("button",name="Aanmelden bij LoxBerry",exact=True).click()
+        self.page.locator(".lox-login-mode").filter(has_text="opgeslagen toestel-secret").wait_for()
+        self.page.locator(".lox-auth").wait_for(state="hidden")
+        self.page.get_by_role("status").filter(has_text="Verbonden").wait_for()
+        self.assertEqual(self.secret_writes,[{"username":"webadmin","password":"fixture-secret"}])
+        self.assertIn("opgeslagen toestel-secret",self.page.locator(".lox-login-mode").inner_text())
+        self.assertTrue(any(value.get("type")=="credentials" and value.get("username")=="webadmin" for value in self.messages))
+        self.page.get_by_role("button",name="Aanmelding",exact=True).click()
+        self.assertEqual(self.page.get_by_label("Wachtwoord",exact=True).input_value(),"")
+        self.page.get_by_role("button",name="Opgeslagen secret verwijderen",exact=True).click()
+        self.page.locator(".lox-login-mode").filter(has_text="loxberry / loxberry").wait_for()
+        self.page.get_by_role("status").filter(has_text="Verbonden").wait_for()
+        self.assertIn("loxberry / loxberry",self.page.locator(".lox-login-mode").inner_text())
+        self.assertEqual(self.secret_writes,[])
         self.assertEqual(self.errors,[])

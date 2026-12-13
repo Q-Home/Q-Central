@@ -20,11 +20,31 @@ the ticket is stored hashed in the Central database. Browser requests and
 WebSockets are restricted to the selected device's HTTPS origin. External sites,
 other hosts, plaintext HTTP and other ports are blocked.
 
-Each user connection gets a fresh, ephemeral browser context. LoxBerry HTML login
-forms work inside the embedded page. For HTTP Basic authentication, q-central shows
-a LoxBerry login form and passes those credentials only to that browser context.
-It does not save credentials in the Central database or log input, page contents,
-passwords or screenshots. Contexts are destroyed on disconnect.
+Each user connection gets a fresh, ephemeral browser context. HTTP Basic/Digest
+authentication is supplied automatically, restricted to the enrolled HTTPS origin.
+Without a saved secret, Central uses the device defaults loxberry / loxberry.
+This does not change the password on the device. A changed device password can be
+entered once using Aanmelding and saved with Als secret bewaren voor dit toestel.
+Separate credentials can be saved for each device. Unchecking the option uses the
+credentials for the current browser context only. A saved secret takes precedence;
+failed stored credentials do not trigger retries with defaults.
+
+Device secrets are encrypted in the Central database with Fernet and a dedicated
+key derivation from Q_CENTRAL_SECRET_KEY. Back up this key with the database.
+The secret is bound to the device serial; ciphertext cannot be moved to another
+device. Active admins/superadmins may replace/remove it. Public UI APIs never
+return a password. Only the isolated worker receives credentials when redeeming a
+short-lived, one-use device ticket, over the private container network. The worker
+keeps them in the temporary browser context; it has no database or encryption key.
+Credential save/remove actions are audited without username/password contents.
+Deleting a device also removes its saved secret.
+
+The Aanmelding button is always available, even when a native HTTP authentication
+popup is invisible in screenshots. Authentication challenges from links or reloads
+also open the Central form. HTML form logins still work inside the embedded page;
+automatic credentials apply to HTTP authentication, not arbitrary plugin forms.
+Input, page contents, passwords and screenshots are not logged. Contexts are
+destroyed on disconnect.
 
 Self-signed device HTTPS certificates are accepted only in the isolated browser
 context. Browser-to-Central HTTPS retains its normal certificate validation. This
@@ -42,7 +62,7 @@ Mouse, keyboard, scrolling, paste, back, home and reload are supported. JavaScri
 confirmation dialogs are relayed for the user to answer. File uploads and downloads
 are supported up to 8 MB per file, one file at a time. Two concurrent sessions share
 the renderer container, which has a 1 GB memory limit. New connections start a new
-LoxBerry session, so users may need to log in again.
+LoxBerry session and automatically supply the device credentials.
 
 Pages and resources must stay on the selected device's HTTPS port 443. Plugins
 that depend on external CDNs, other hosts or other ports are outside this first
@@ -69,11 +89,11 @@ On the Central host:
 ```bash
 cd /opt/Q-Central
 QCENTRAL_HEALTH_URL="https://central.q-home.be/healthz" \
-bash scripts/update-central.sh --ref origin/codex/loxberry-browser --yes
+bash scripts/update-central.sh --ref origin/codex/loxberry-auto-login --yes
 ```
 
 Wait for all services to be healthy, reload q-central and choose a device, then
-Open LoxBerry. The API creates the browser ticket table automatically on startup.
+Open LoxBerry. The API creates the browser ticket and encrypted secret tables automatically on startup.
 
 To inspect the renderer:
 
