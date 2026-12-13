@@ -8,7 +8,7 @@ no serial, name, customer, site or model inputs during production.
 2. The device uses the existing hardware_hostname function to determine its
    permanent physical Ethernet MAC. Its serial and hostname are the same:
    QBX- followed by the twelve uppercase MAC digits.
-3. A short-lived production ticket registers that serial with name unset and
+3. A short-lived production ticket registers that serial with the same automatic device name and
    customer/site NEW. One ticket binds to one physical serial. Retrying with the
    same ticket and serial reuses its claim; another ticket cannot overwrite an
    existing serial. The MAC is supplied by the device; this is not hardware

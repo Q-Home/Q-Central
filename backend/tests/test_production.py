@@ -58,7 +58,7 @@ class ProductionTests(unittest.TestCase):
         self.assertEqual(self.register(ticket,"QBX-001122334466").status_code,409)
         with Session(self.engine) as session:
             device=session.get(self.Device,self.serial)
-            self.assertEqual((device.name,device.customer,device.site),(None,"NEW","NEW"))
+            self.assertEqual((device.name,device.customer,device.site),(self.serial,"NEW","NEW"))
             row=session.get(self.Run,run["id"])
             self.assertNotIn(ticket,row.ticket_digest)
             self.assertNotIn(first.json()["claim_token"],row.claim_ciphertext)

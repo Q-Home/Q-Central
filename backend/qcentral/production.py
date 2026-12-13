@@ -159,7 +159,7 @@ def enroll(body:EnrollRequest,response:Response,session:Session=Depends(get_sess
         if device:
             raise HTTPException(409,"Dit serienummer bestaat al. Bestaande Q-Boxen worden niet opnieuw ingeschreven.")
         claim=new_token("claim")
-        session.add(Device(serial=serial,claim_token_hash=hash_secret(claim),customer="NEW",site="NEW"))
+        session.add(Device(serial=serial,claim_token_hash=hash_secret(claim),name=serial,customer="NEW",site="NEW"))
         row.serial,row.status=serial,"enrolled"
         row.claim_ciphertext=cipher().encrypt(json.dumps({"serial":serial,"run":row.id,"claim":claim}).encode()).decode()
         session.add(row)
