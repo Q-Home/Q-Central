@@ -10,6 +10,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
 from slowapi.middleware import SlowAPIMiddleware
 from .config import get_settings
+from .redeploy import router as redeploy_router, promote
 from .db import get_session
 from .models import AuditLog, Device, DeviceStatus, Job, User, UserRole
 from .schemas import HeartbeatRequest, JobCreateRequest, LoginRequest, ProfileUpdateRequest, ProvisionRequest, ProvisionResponse, RegisterSerialRequest, RegisterSerialResponse, UserCreateRequest, UserUpdateRequest
@@ -40,6 +41,8 @@ app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization", "X-Agent-Token", "X-Portal-Token"])
 app.include_router(software_router)
 app.include_router(stripped_software_router)
+app.include_router(redeploy_router, prefix="/api")
+app.include_router(redeploy_router)
 app.include_router(device_enrollment_router)
 app.include_router(stripped_device_enrollment_router)
 app.include_router(device_metadata_router)
@@ -394,7 +397,7 @@ async def provision(request: Request, body: ProvisionRequest, session: Session =
 @limiter.limit("120/minute")
 def heartbeat(request: Request, body: HeartbeatRequest, session: Session = Depends(get_session), token: str = Depends(require_agent_token)):
     device = session.get(Device, body.serial)
-    if not device or not verify_secret(token, device.agent_token_hash):
+    if not device or not (verify_secret(token, device.agent_token_hash) or promote(session, device, token)):
         raise HTTPException(status_code=401, detail="invalid agent token")
     if device.status == DeviceStatus.disabled:
         raise HTTPException(status_code=403, detail="device disabled")
