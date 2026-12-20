@@ -62,6 +62,8 @@ class ProvisionResponse(BaseModel):
 
 
 class HeartbeatRequest(BaseModel):
+    zerotier_node_id: str | None = None
+    zerotier_network_id: str | None = None
     serial: str
     firmware: str | None = None
     ip_address: str | None = None

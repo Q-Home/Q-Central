@@ -1,5 +1,6 @@
 import argparse
 import json
+import ipaddress
 import os
 import platform
 import re
@@ -234,7 +235,7 @@ def zerotier_node_id():
 
 def zerotier_status():
     info = sh('zerotier-cli info 2>/dev/null', timeout=5)
-    networks = sh('zerotier-cli listnetworks -j 2>/dev/null', timeout=8)
+    networks = sh('zerotier-cli -j listnetworks 2>/dev/null', timeout=8)
     parsed = []
     try:
         data = json.loads(networks) if networks else []
@@ -242,7 +243,32 @@ def zerotier_status():
             parsed.append({'id': n.get('nwid') or n.get('id'), 'name': n.get('name'), 'status': n.get('status'), 'assigned_addresses': n.get('assignedAddresses') or [], 'mac': n.get('mac')})
     except Exception:
         parsed = []
-    return {'info': info, 'node_id': zerotier_node_id(), 'networks': parsed}
+    return {'info': info, 'node_id': info.split()[2] if len(info.split()) >= 3 else None, 'networks': parsed}
+
+
+def overlay_heartbeat(status, preferred=None):
+    """Report only an unambiguous active overlay, never a LAN fallback."""
+    node = str(status.get('node_id') or '').lower()
+    if not re.fullmatch('[a-f0-9]{10}', node):
+        return {}
+    candidates = set()
+    for network in status.get('networks') or []:
+        network_id = str(network.get('id') or '').lower()
+        if network.get('status') != 'OK' or not re.fullmatch('[a-f0-9]{16}', network_id):
+            continue
+        if preferred and network_id != str(preferred).lower():
+            continue
+        for cidr in network.get('assigned_addresses') or []:
+            try:
+                address = ipaddress.IPv4Interface(str(cidr)).ip
+            except ValueError:
+                continue
+            if not (address.is_loopback or address.is_multicast or address.is_link_local or address.is_unspecified):
+                candidates.add((network_id, str(address)))
+    if len(candidates) != 1:
+        return {}
+    network_id, address = candidates.pop()
+    return {'zerotier_node_id': node, 'zerotier_network_id': network_id, 'ip_address': address}
 
 
 def ip_addr():
@@ -487,6 +513,7 @@ def heartbeat(cfg):
     sync_access(cfg, token)
     live_metrics = metrics()
     payload = {'serial': cfg['serial'], 'firmware': cfg.get('firmware', agent_version(cfg)), 'ip_address': ip_addr(), 'apps': installed_apps(), 'metrics': live_metrics}
+    payload.update(overlay_heartbeat(live_metrics.get('zerotier') or {}, cfg.get('zerotier_network_id')))
     r = requests.post(cfg['central_url'].rstrip('/') + '/api/agent/heartbeat', headers={'X-Agent-Token': token}, json=payload, timeout=20)
     r.raise_for_status()
     for job in r.json().get('jobs', []):

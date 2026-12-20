@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     cors_origins: str = "https://q-central.zt.q-home.local"
     zerotier_network_id: str | None = None
     zerotier_api_token: str | None = None
+    qtime_cidr: str | None = None
+    qtime_directory: str = "/data/qtime"
+    qtime_sso_secret: str | None = None
     github_token: str | None = None
     software_github_repo: str = "Q-Home/Q-Central"
     auto_authorize: bool = True

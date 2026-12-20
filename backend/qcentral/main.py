@@ -22,6 +22,7 @@ from .locations import router as locations_router, validate_assignment, editor
 from .location_data import clean_suggestion
 from .production import router as production_router, observe_heartbeat
 from .zerotier import authorize_member
+from .qtime import router as qtime_router, record_overlay, lookup as lookup_portal_device
 from .entra import router as entra_router
 from .terminal import router as terminal_router
 from .ssh_recordings import router as ssh_recordings_router, recover_recordings
@@ -39,6 +40,8 @@ app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, session_co
                    max_age=600, same_site="lax", https_only=True)
 app.add_middleware(SlowAPIMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_list, allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization", "X-Agent-Token", "X-Portal-Token"])
+app.include_router(qtime_router, prefix="/api")
+app.include_router(qtime_router)
 app.include_router(software_router)
 app.include_router(stripped_software_router)
 app.include_router(redeploy_router, prefix="/api")
@@ -403,7 +406,7 @@ def heartbeat(request: Request, body: HeartbeatRequest, session: Session = Depen
         raise HTTPException(status_code=403, detail="device disabled")
     device.status = DeviceStatus.online
     device.firmware = body.firmware or device.firmware
-    device.ip_address = body.ip_address or device.ip_address
+    record_overlay(device, body, settings.zerotier_network_id)
     device.last_seen = datetime.now(timezone.utc)
     device.updated_at = datetime.now(timezone.utc)
     session.add(device)
@@ -471,10 +474,7 @@ def job_result(job_id: int, result: dict, session: Session = Depends(get_session
 @app.get("/api/portal/device/{serial}", tags=["Portal API"])
 @app.get("/portal/device/{serial}", tags=["Portal API"])
 def portal_device(serial: str, session: Session = Depends(get_session), actor: str = Depends(require_portal_token)):
-    device = session.get(Device, serial)
-    if not device:
-        raise HTTPException(status_code=404, detail="device not found")
-    return portal_device_payload(device, session)
+    return portal_device_payload(lookup_portal_device(session, serial), session)
 
 
 @app.get("/api/portal/devices", tags=["Portal API"])

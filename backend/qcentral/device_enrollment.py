@@ -137,7 +137,7 @@ if command -v zerotier-cli >/dev/null 2>&1 && [ -n "$ZEROTIER_NETWORK" ]; then
 fi
 install -d -m 0755 /etc/qbox-agent /opt/qbox-agent
 cat > /etc/qbox-agent/config.json <<JSON
-{{"serial":"$SERIAL","claim_token":"$CLAIM_TOKEN","central_url":"${{CENTRAL_URL%/}}","firmware":"{version}"}}
+{{"serial":"$SERIAL","zerotier_network_id":"$ZEROTIER_NETWORK","claim_token":"$CLAIM_TOKEN","central_url":"${{CENTRAL_URL%/}}","firmware":"{version}"}}
 JSON
 chmod 0600 /etc/qbox-agent/config.json
 workdir=$(mktemp -d /tmp/qbox-agent-install.XXXXXX)
