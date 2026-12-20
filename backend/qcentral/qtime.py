@@ -24,8 +24,7 @@ MAX_BODY = 8 * 1024 * 1024
 def record_overlay(device, body, preferred):
     """Use the authenticated heartbeat, including older agents' metrics. Never rebind a pinned node."""
     body.metrics.pop("_qtime_overlay", None)
-    if not device.zerotier_node_id:
-        device.ip_address = body.ip_address or device.ip_address
+    device.ip_address = body.ip_address or device.ip_address
     zt = body.metrics.get("zerotier")
     if not isinstance(zt, dict) or not isinstance(zt.get("networks"), list):
         return
@@ -66,13 +65,17 @@ def fail(code, status=409):
     raise HTTPException(status, code)
 
 
-def resolve(session, serial, building, settings):
-    if not SERIAL.fullmatch(serial):
-        fail("serial", 400)
+def lookup(session, serial):
     matches = session.exec(select(Device).where(func.lower(Device.serial) == serial.lower()).limit(2)).all()
     if len(matches) != 1:
         fail("unknown_device", 404)
-    device = matches[0]
+    return matches[0]
+
+
+def resolve(session, serial, building, settings):
+    if not SERIAL.fullmatch(serial):
+        fail("serial", 400)
+    device = lookup(session, serial)
     if not device.authorized or device.status != DeviceStatus.online:
         fail("offline")
     last = session.exec(select(AuditLog).where(
@@ -181,7 +184,10 @@ async def relay(serial: str, operation: str, request: Request, session: Session 
         if (len(secret) < 32 or not hmac.compare_digest(secret.encode(), request.headers.get("x-qtime-sso", "").encode())
                 or not isinstance(cfg.get("sso"), str) or len(cfg["sso"]) < 32 or cfg["sso"] == cfg.get("usage")):
             fail("sso", 403)
-        data = await request.json()
+        try:
+            data = await request.json()
+        except ValueError:
+            fail("subject", 400)
         if not isinstance(data, dict) or not re.fullmatch("[1-9][0-9]{0,18}", str(data.get("subject", ""))):
             fail("subject", 400)
         payload = json.dumps({"subject": str(data["subject"]), "renew": data.get("renew") is True}).encode()

@@ -91,3 +91,40 @@ class RelayTests(unittest.TestCase):
         for path in ["https://outside.test", "//other", "/api/v1/portal/admin", "/a/../b", "/%2fother"]:
             with self.assertRaises(self.q.HTTPException):
                 self.q.web_request({"x-qtime-method":"GET","x-qtime-path":path})
+
+    def test_registration_matches_exact_serial_and_never_replaces_existing_binding(self):
+        from qcentral import qtime_register
+        ca = Path(self.root.name) / "pilot.crt"
+        ca.write_text("test public CA")
+        with patch.object(qtime_register, "get_settings", return_value=self.cfg), \
+             patch.object(qtime_register, "engine", self.db.get_bind()), \
+             patch("sys.argv", ["qtime_register","--serial", self.serial.upper(), "--building","19","--ca",str(ca)]), \
+             patch("builtins.input", return_value="1234567890"):
+            with self.assertRaises(SystemExit):
+                qtime_register.main()
+            folder = ca.parent / self.serial.lower().replace(":", "-")
+            folder.rename(ca.parent / "backup")
+            qtime_register.main()
+            access = json.loads((folder / "access.json").read_text())
+            self.assertEqual(access["serial"], self.serial)
+            self.assertEqual(access["building"], 19)
+            self.assertNotIn("ip", access)
+
+    def test_usage_and_admin_have_separate_upstream_secrets(self):
+        with patch.object(self.q, "upstream", return_value=Response('{}')) as call:
+            self.assertEqual(self.client.post(self.path+"usage", headers=self.headers).status_code, 200)
+            self.assertEqual(call.call_args.args[3], {"X-QTime-Token": "u"*40})
+            result = self.client.post(self.path+"admin", headers={**self.headers, "X-QTime-SSO":"x"*40},
+                                      json={"subject":"42", "role":"admin"})
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(call.call_args.args[3]["X-QTime-SSO"], "s"*40)
+            self.assertEqual(json.loads(call.call_args.args[4]), {"subject":"42", "renew":False})
+
+    def test_expired_heartbeat_blocks_forwarding(self):
+        last = self.db.exec(self.q.select(self.q.AuditLog)).one()
+        last.created_at -= self.q.timedelta(minutes=12)
+        self.db.commit()
+        with patch.object(self.q, "upstream") as call:
+            result = self.client.post(self.path+"check",headers=self.headers)
+            self.assertEqual(result.json()["detail"], "stale")
+            call.assert_not_called()

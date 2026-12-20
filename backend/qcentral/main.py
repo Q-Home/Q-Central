@@ -22,7 +22,7 @@ from .locations import router as locations_router, validate_assignment, editor
 from .location_data import clean_suggestion
 from .production import router as production_router, observe_heartbeat
 from .zerotier import authorize_member
-from .qtime import router as qtime_router, record_overlay
+from .qtime import router as qtime_router, record_overlay, lookup as lookup_portal_device
 from .entra import router as entra_router
 from .terminal import router as terminal_router
 from .ssh_recordings import router as ssh_recordings_router, recover_recordings
@@ -474,10 +474,7 @@ def job_result(job_id: int, result: dict, session: Session = Depends(get_session
 @app.get("/api/portal/device/{serial}", tags=["Portal API"])
 @app.get("/portal/device/{serial}", tags=["Portal API"])
 def portal_device(serial: str, session: Session = Depends(get_session), actor: str = Depends(require_portal_token)):
-    device = session.get(Device, serial)
-    if not device:
-        raise HTTPException(status_code=404, detail="device not found")
-    return portal_device_payload(device, session)
+    return portal_device_payload(lookup_portal_device(session, serial), session)
 
 
 @app.get("/api/portal/devices", tags=["Portal API"])
