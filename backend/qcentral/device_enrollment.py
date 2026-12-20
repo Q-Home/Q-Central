@@ -103,6 +103,7 @@ def install_script():
     url = latest['url']
     sha256 = latest['sha256']
     version = latest.get('version') or 'unknown'
+    agent_unit = Path(__file__).with_name('qbox-agent.service').read_text().rstrip()
     setup_script = Path(__file__).with_name('device_setup.py').read_text()
     credential_setup = Path(__file__).with_name('loxberry_device_setup.py').read_text()
     script = f'''#!/usr/bin/env bash
@@ -176,21 +177,7 @@ UMask=0077
 WantedBy=multi-user.target
 PASSWORD_UNIT
 cat > /etc/systemd/system/qbox-agent.service <<'UNIT'
-[Unit]
-Description=Q-Box Agent
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=/opt/qbox-agent
-ExecStart=/opt/qbox-agent/venv/bin/python -m qbox_agent
-Restart=always
-RestartSec=10
-User=root
-
-[Install]
-WantedBy=multi-user.target
+{agent_unit}
 UNIT
 systemctl daemon-reload
 systemctl enable qbox-agent.service qbox-loxberry-provision.service
